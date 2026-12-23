@@ -332,5 +332,5 @@
 - **Tasks completed**: POST URL returns 202, poll job, GET video after fake pipeline. Requirements JOB-01, JOB-02, JOB-03, JOB-04, JOB-36, JOB-37, JOB-40.
 - **Tests executed**: `npm test -- src/jobs src/videos test`: 25 passed; `npm test`: 202 passed
 - **Validators**: tsc, lint, build pass
-- **Commit hash**: pending
+- **Commit hash**: `ed659a67b00220d58db798a78e2c5e62b7515155`
 - **Exact next phase**: video-jobs S2
