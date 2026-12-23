@@ -121,4 +121,53 @@ describe('ExportService S1', () => {
       expect(text).toContain(normalizeWhitespace(value));
     }
   });
+
+  it('PDF-05 keeps stored CJK punctuation in extractable text', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'pdf-05-cjk-'));
+    const dir = join(dataDir, VIDEO_ID);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, 'study_pack.json'),
+      JSON.stringify({
+        video_id: VIDEO_ID,
+        title: '关于图的讲座',
+        source_url: WATCH_URL,
+        language_code: 'zh',
+        summary: '图论摘要。',
+        takeaways: ['使用图。'],
+        topics: [
+          {
+            title: '图',
+            start: 1.36,
+            explanation: '节点和边。',
+            subtopics: [],
+            definitions: [],
+            key_concepts: [],
+            examples: [],
+          },
+        ],
+        flashcards: [
+          { prompt: '什么是图？', answer: '节点和边。', start: 1.36 },
+        ],
+        quizzes: [
+          {
+            stem: 'グラフとは？',
+            choices: ['点と線', '円', '木'],
+            correct_index: 0,
+            explanation: '正解です。',
+            start: 1.36,
+          },
+        ],
+        model: 'test-model',
+        recall_model: 'test-model',
+      }),
+    );
+    await new ExportService(new ArtifactStore(dataDir)).run(VIDEO_ID, false);
+    const text = normalizeWhitespace(
+      (await extractPdf(readFileSync(join(dataDir, VIDEO_ID, 'study.pdf')))).text,
+    );
+    expect(text).toContain('节点和边。');
+    expect(text).toContain('什么是图？');
+    expect(text).toContain('グラフとは？');
+  });
 });
