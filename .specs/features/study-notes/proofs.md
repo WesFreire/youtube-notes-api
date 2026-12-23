@@ -1,6 +1,6 @@
 # study-notes proofs
 
-**HEAD**: 948b1f4
+**HEAD**: de36c80
 **Tree**: clean
 **Shell**: /bin/bash -o pipefail
 **Result**: 34 pass, 0 fail
@@ -48,18 +48,18 @@
 
 ```
   chunkSnippets
-    ✓ NOTE-08 covers every snippet once when transcript text exceeds 6000 characters
+    ✓ NOTE-08 covers every snippet once when transcript text exceeds 6000 characters (1 ms)
     ✓ NOTE-08 keeps a single snippet longer than the limit in its own chunk
-    ✓ NOTE-08 chunks the long fixture in order (1 ms)
+    ✓ NOTE-08 chunks the long fixture in order
 
-PASS src/notes/prompts.spec.ts
-  notes prompts
-    ✓ NOTE-06 instructs the transcript language, topics JSON shape, and bracketed snippet starts
-    ✓ NOTE-06 summary request asks for summary and takeaways JSON from title and explanation items
+PASS src/notes/markdown.spec.ts
+  notes markdown
+    ✓ NOTE-07 renders the CLI Markdown layout, time format, escaped titles, and youtu.be links
+    ✓ NOTE-24 formats times below one hour as m:ss and from one hour as h:mm:ss
 
 Test Suites: 8 passed, 8 total
 Tests:       41 passed, 41 total
 Snapshots:   0 total
-Time:        0.861 s, estimated 1 s
+Time:        0.847 s, estimated 1 s
 Ran all test suites matching /src\/notes|src\/llm/i.
 ```
