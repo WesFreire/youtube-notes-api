@@ -24,8 +24,8 @@ function fakeCaptions(): CaptionClient {
     listTracks: async () => [
       { language: 'English', language_code: 'en', is_generated: false },
     ],
-    fetchTrack: async () => ({
-      video_id: VIDEO_ID,
+    fetchTrack: async (videoId) => ({
+      video_id: videoId,
       language: 'English',
       language_code: 'en',
       is_generated: false,
@@ -216,11 +216,14 @@ describe('video jobs S1', () => {
       .send({ url: WATCH_URL, refresh: true });
     expect(refreshed.body.job.refresh_stage).toBe('all');
     await waitForJob(app, refreshed.body.job.id as string);
-    const plain = await request(app.getHttpServer())
+    const first = await request(app.getHttpServer())
       .post('/v1/videos')
-      .send({ url: WATCH_URL, refresh: false });
-    expect(plain.body.job.refresh_stage).toBe(null);
-    await waitForJob(app, plain.body.job.id as string);
+      .send({
+        url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa',
+        refresh: false,
+      });
+    expect(first.status).toBe(202);
+    expect(first.body.job.refresh_stage).toBe(null);
   });
 
   it('JOB-40 upserts a processing video before returning 202', async () => {

@@ -32,9 +32,12 @@ import { JobsService, SQLITE_INDEX } from './jobs.service';
     },
     {
       provide: JobsService,
-      inject: [SQLITE_INDEX, APP_CONFIG],
-      useFactory: (sqlite: SqliteIndex, config: AppConfig) =>
-        new JobsService(sqlite, config),
+      inject: [SQLITE_INDEX, APP_CONFIG, ArtifactStore],
+      useFactory: (
+        sqlite: SqliteIndex,
+        config: AppConfig,
+        store: ArtifactStore,
+      ) => new JobsService(sqlite, config, store),
     },
     {
       provide: JobRunner,

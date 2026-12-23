@@ -2,11 +2,13 @@ import {
   Body,
   Controller,
   Get,
-  HttpCode,
   NotFoundException,
   Param,
   Post,
+  Query,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { JobsService } from '../jobs/jobs.service';
 
 @Controller('v1')
@@ -14,7 +16,6 @@ export class VideosController {
   constructor(private readonly jobs: JobsService) {}
 
   @Post('videos')
-  @HttpCode(202)
   submit(
     @Body()
     body: {
@@ -22,12 +23,23 @@ export class VideosController {
       language?: string;
       refresh?: boolean;
     },
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.jobs.submit({
+    const result = this.jobs.submit({
       url: body.url ?? '',
       language: body.language,
       refresh: body.refresh,
-    }).body;
+    });
+    res.status(result.status);
+    return result.body;
+  }
+
+  @Get('videos')
+  list(
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    return this.jobs.listVideos(limit, offset);
   }
 
   @Get('jobs/:id')
@@ -43,12 +55,6 @@ export class VideosController {
 
   @Get('videos/:videoId')
   video(@Param('videoId') videoId: string) {
-    const found = this.jobs.getVideo(videoId);
-    if (found === null) {
-      throw new NotFoundException({
-        error: { code: 'not_found', message: 'Video not found', details: {} },
-      });
-    }
-    return found;
+    return this.jobs.getVideo(videoId);
   }
 }

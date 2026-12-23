@@ -1,40 +1,98 @@
-import { Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { APP_CONFIG, type AppConfig } from '../config/app-config';
 import { resolveEffectiveLanguage } from '../ingest/effective-language';
-import { parseVideoId } from '../youtube/urls';
+import { studyPackSchema } from '../notes/models';
+import { ArtifactStore } from '../storage/artifact.store';
 import { SqliteIndex, type JobRow, type VideoRow } from '../storage/sqlite';
+import { InvalidVideoUrl, parseVideoId } from '../youtube/urls';
 import { createJobId } from './ulid';
 import { toJobView, toVideoView, type JobView, type VideoView } from './job-view';
 
 export const SQLITE_INDEX = 'SQLITE_INDEX';
+
+const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+
+export type SubmitResult =
+  | { status: 200; body: { video: VideoView } }
+  | { status: 202; body: { job: JobView; video_id: string } };
 
 @Injectable()
 export class JobsService {
   constructor(
     @Inject(SQLITE_INDEX) private readonly sqlite: SqliteIndex,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly store: ArtifactStore,
   ) {}
 
   submit(input: {
     url: string;
     language?: string;
     refresh?: boolean;
-  }): { status: 202; body: { job: JobView; video_id: string } } {
-    const videoId = parseVideoId(input.url);
+  }): SubmitResult {
+    let videoId: string;
+    try {
+      videoId = parseVideoId(input.url);
+    } catch (error) {
+      if (error instanceof InvalidVideoUrl) {
+        throw new BadRequestException({
+          error: {
+            code: 'invalid_url',
+            message: 'Invalid YouTube video URL',
+            details: {},
+          },
+        });
+      }
+      throw error;
+    }
     const refresh = input.refresh === true;
     const language =
       typeof input.language === 'string' && input.language.trim().length > 0
         ? input.language
         : null;
-    const effective = resolveEffectiveLanguage(
-      language ?? undefined,
-      this.config.language,
-    );
-    const now = new Date().toISOString();
-    const jobId = createJobId();
-    const refreshStage = refresh ? 'all' : null;
+    const effective =
+      resolveEffectiveLanguage(language ?? undefined, this.config.language) ??
+      null;
+    this.reconcileVideo(videoId);
+
     this.sqlite.db.exec('BEGIN IMMEDIATE');
     try {
+      const active = this.activeJob(videoId);
+      if (active !== null) {
+        this.sqlite.db.exec('COMMIT');
+        if ((active.effective_language ?? null) === effective) {
+          return {
+            status: 202,
+            body: { job: toJobView(active), video_id: videoId },
+          };
+        }
+        throw new ConflictException({
+          error: {
+            code: 'conflict',
+            message: 'A job for this video is already running with a different language',
+            details: {},
+          },
+        });
+      }
+
+      if (!refresh) {
+        const cache = this.cacheHit(videoId, effective);
+        if (cache !== null) {
+          this.sqlite.db.exec('COMMIT');
+          return { status: 200, body: { video: cache } };
+        }
+      }
+
+      const now = new Date().toISOString();
+      const jobId = createJobId();
+      const refreshStage = refresh ? 'all' : null;
       this.sqlite.db
         .prepare(
           `INSERT INTO videos (
@@ -60,21 +118,44 @@ export class JobsService {
           input.url,
           refresh ? 1 : 0,
           language,
-          effective ?? null,
+          effective,
           refreshStage,
           now,
           now,
         );
       this.sqlite.db.exec('COMMIT');
+      const job = this.getJob(jobId);
+      if (job === null) {
+        throw new Error('job insert failed');
+      }
+      return { status: 202, body: { job, video_id: videoId } };
     } catch (error) {
-      this.sqlite.db.exec('ROLLBACK');
+      try {
+        this.sqlite.db.exec('ROLLBACK');
+      } catch {
+        // Transaction already closed.
+      }
+      if (error instanceof ConflictException) {
+        throw error;
+      }
+      const active = this.activeJob(videoId);
+      if (active !== null) {
+        if ((active.effective_language ?? null) === effective) {
+          return {
+            status: 202,
+            body: { job: toJobView(active), video_id: videoId },
+          };
+        }
+        throw new ConflictException({
+          error: {
+            code: 'conflict',
+            message: 'A job for this video is already running with a different language',
+            details: {},
+          },
+        });
+      }
       throw error;
     }
-    const job = this.getJob(jobId);
-    if (job === null) {
-      throw new Error('job insert failed');
-    }
-    return { status: 202, body: { job, video_id: videoId } };
   }
 
   getJob(id: string): JobView | null {
@@ -84,12 +165,28 @@ export class JobsService {
     return row === undefined ? null : toJobView(row);
   }
 
-  getVideo(videoId: string): { video: VideoView; job: JobView | null } | null {
+  requireVideoId(videoId: string): void {
+    if (!VIDEO_ID.test(videoId)) {
+      throw new BadRequestException({
+        error: {
+          code: 'invalid_video_id',
+          message: 'Invalid video id',
+          details: {},
+        },
+      });
+    }
+  }
+
+  getVideo(videoId: string): { video: VideoView; job: JobView | null } {
+    this.requireVideoId(videoId);
+    this.reconcileVideo(videoId);
     const row = this.sqlite.db
       .prepare('SELECT * FROM videos WHERE video_id = ?')
       .get(videoId) as VideoRow | undefined;
     if (row === undefined) {
-      return null;
+      throw new NotFoundException({
+        error: { code: 'not_found', message: 'Video not found', details: {} },
+      });
     }
     const jobRow = this.sqlite.db
       .prepare(
@@ -99,6 +196,289 @@ export class JobsService {
     return {
       video: toVideoView(row),
       job: jobRow === undefined ? null : toJobView(jobRow),
+    };
+  }
+
+  listVideos(limitRaw?: string, offsetRaw?: string): {
+    items: VideoView[];
+    limit: number;
+    offset: number;
+    total: number;
+  } {
+    const limit = limitRaw === undefined ? 20 : Number(limitRaw);
+    const offset = offsetRaw === undefined ? 0 : Number(offsetRaw);
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      !Number.isInteger(offset) ||
+      offset < 0
+    ) {
+      throw new BadRequestException({
+        error: {
+          code: 'validation_error',
+          message: 'Invalid query parameters',
+          details: { fields: { limit, offset } },
+        },
+      });
+    }
+    this.reconcileAll();
+    const total = (
+      this.sqlite.db.prepare('SELECT COUNT(*) AS n FROM videos').get() as {
+        n: number;
+      }
+    ).n;
+    const rows = this.sqlite.db
+      .prepare(
+        'SELECT * FROM videos ORDER BY updated_at DESC LIMIT ? OFFSET ?',
+      )
+      .all(limit, offset) as VideoRow[];
+    return {
+      items: rows.map(toVideoView),
+      limit,
+      offset,
+      total,
+    };
+  }
+
+  hasActiveJob(videoId: string): boolean {
+    return this.activeJob(videoId) !== null;
+  }
+
+  private activeJob(videoId: string): JobRow | null {
+    const row = this.sqlite.db
+      .prepare(
+        `SELECT * FROM jobs WHERE video_id = ? AND status IN ('queued', 'running') LIMIT 1`,
+      )
+      .get(videoId) as JobRow | undefined;
+    return row ?? null;
+  }
+
+  private cacheHit(
+    videoId: string,
+    effective: string | null,
+  ): VideoView | null {
+    const row = this.sqlite.db
+      .prepare('SELECT * FROM videos WHERE video_id = ?')
+      .get(videoId) as VideoRow | undefined;
+    if (row === undefined || row.status !== 'ready') {
+      return null;
+    }
+    const files = this.readCacheFiles(videoId);
+    if (files === null) {
+      return null;
+    }
+    const languageOk =
+      effective === null || files.language_code === effective;
+    const modelOk =
+      files.model === this.config.model &&
+      files.recall_model === this.config.model;
+    if (!languageOk || !modelOk) {
+      return null;
+    }
+    return toVideoView(row);
+  }
+
+  private readCacheFiles(videoId: string): {
+    language_code: string;
+    model: string | undefined;
+    recall_model: string | undefined;
+  } | null {
+    const dir = this.store.videoDir(videoId);
+    try {
+      const transcript = JSON.parse(
+        readFileSync(join(dir, 'transcript.json'), 'utf8'),
+      ) as { language_code?: string };
+      const pack = studyPackSchema.parse(
+        JSON.parse(readFileSync(join(dir, 'study_pack.json'), 'utf8')),
+      );
+      if (
+        !existsSync(join(dir, 'recall.md')) ||
+        !existsSync(join(dir, 'study.pdf')) ||
+        typeof transcript.language_code !== 'string'
+      ) {
+        return null;
+      }
+      return {
+        language_code: transcript.language_code,
+        model: pack.model,
+        recall_model: pack.recall_model,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  reconcileAll(): void {
+    const ids = new Set<string>();
+    if (existsSync(this.config.dataDir)) {
+      for (const name of readdirSync(this.config.dataDir)) {
+        if (VIDEO_ID.test(name)) {
+          ids.add(name);
+        }
+      }
+    }
+    const rows = this.sqlite.db
+      .prepare('SELECT video_id FROM videos')
+      .all() as Array<{ video_id: string }>;
+    for (const row of rows) {
+      ids.add(row.video_id);
+    }
+    for (const id of ids) {
+      this.reconcileVideo(id);
+    }
+  }
+
+  reconcileVideo(videoId: string): void {
+    const dir = this.store.videoDir(videoId);
+    const active = this.activeJob(videoId);
+    const hasDir = existsSync(dir);
+    if (!hasDir && active !== null) {
+      const now = new Date().toISOString();
+      this.sqlite.db
+        .prepare(
+          `INSERT INTO videos (video_id, source_url, status, updated_at)
+           VALUES (?, ?, 'processing', ?)
+           ON CONFLICT(video_id) DO UPDATE SET status = 'processing', updated_at = excluded.updated_at`,
+        )
+        .run(videoId, active.source_url, now);
+      return;
+    }
+    if (!hasDir) {
+      this.sqlite.db
+        .prepare('DELETE FROM videos WHERE video_id = ?')
+        .run(videoId);
+      return;
+    }
+    const flags = {
+      transcript: existsSync(join(dir, 'transcript.json')) ? 1 : 0,
+      notes: existsSync(join(dir, 'study_pack.json')) ? 1 : 0,
+      recall: existsSync(join(dir, 'recall.md')) ? 1 : 0,
+      pdf: existsSync(join(dir, 'study.pdf')) ? 1 : 0,
+    };
+    const meta = this.readMeta(videoId);
+    const latest = this.sqlite.db
+      .prepare(
+        'SELECT * FROM jobs WHERE video_id = ? ORDER BY created_at DESC LIMIT 1',
+      )
+      .get(videoId) as JobRow | undefined;
+    const existing = this.sqlite.db
+      .prepare('SELECT * FROM videos WHERE video_id = ?')
+      .get(videoId) as VideoRow | undefined;
+    const ready =
+      flags.transcript === 1 &&
+      flags.notes === 1 &&
+      flags.recall === 1 &&
+      flags.pdf === 1 &&
+      this.readCacheFiles(videoId) !== null;
+    const status =
+      active !== null
+        ? 'processing'
+        : ready
+          ? 'ready'
+          : latest?.status === 'failed'
+            ? 'failed'
+            : 'incomplete';
+    const now = new Date().toISOString();
+    this.sqlite.db
+      .prepare(
+        `INSERT INTO videos (
+          video_id, source_url, title, channel, language_code, is_generated,
+          model, recall_model, status, artifact_transcript, artifact_notes,
+          artifact_recall, artifact_pdf, warnings, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(video_id) DO UPDATE SET
+          source_url = excluded.source_url,
+          title = excluded.title,
+          channel = excluded.channel,
+          language_code = excluded.language_code,
+          is_generated = excluded.is_generated,
+          model = excluded.model,
+          recall_model = excluded.recall_model,
+          status = excluded.status,
+          artifact_transcript = excluded.artifact_transcript,
+          artifact_notes = excluded.artifact_notes,
+          artifact_recall = excluded.artifact_recall,
+          artifact_pdf = excluded.artifact_pdf,
+          updated_at = excluded.updated_at`,
+      )
+      .run(
+        videoId,
+        existing?.source_url ?? meta.source_url ?? `https://www.youtube.com/watch?v=${videoId}`,
+        meta.title,
+        meta.channel,
+        meta.language_code,
+        meta.is_generated,
+        meta.model,
+        meta.recall_model,
+        status,
+        flags.transcript,
+        flags.notes,
+        flags.recall,
+        flags.pdf,
+        existing?.warnings ?? '[]',
+        now,
+      );
+  }
+
+  private readMeta(videoId: string): {
+    source_url: string | null;
+    title: string | null;
+    channel: string | null;
+    language_code: string | null;
+    is_generated: number | null;
+    model: string | null;
+    recall_model: string | null;
+  } {
+    const dir = this.store.videoDir(videoId);
+    let source_url: string | null = null;
+    let title: string | null = null;
+    let channel: string | null = null;
+    let language_code: string | null = null;
+    let is_generated: number | null = null;
+    let model: string | null = null;
+    let recall_model: string | null = null;
+    try {
+      const metadata = JSON.parse(
+        readFileSync(join(dir, 'metadata.json'), 'utf8'),
+      ) as { source_url?: string; title?: string; channel?: string };
+      source_url = metadata.source_url ?? null;
+      title = metadata.title ?? null;
+      channel = metadata.channel ?? null;
+    } catch {
+      // Keep nulls.
+    }
+    try {
+      const transcript = JSON.parse(
+        readFileSync(join(dir, 'transcript.json'), 'utf8'),
+      ) as { language_code?: string; is_generated?: boolean };
+      language_code = transcript.language_code ?? null;
+      is_generated =
+        transcript.is_generated === undefined
+          ? null
+          : transcript.is_generated
+            ? 1
+            : 0;
+    } catch {
+      // Keep nulls.
+    }
+    try {
+      const pack = JSON.parse(
+        readFileSync(join(dir, 'study_pack.json'), 'utf8'),
+      ) as { model?: string; recall_model?: string };
+      model = pack.model ?? null;
+      recall_model = pack.recall_model ?? null;
+    } catch {
+      // Keep nulls.
+    }
+    return {
+      source_url,
+      title,
+      channel,
+      language_code,
+      is_generated,
+      model,
+      recall_model,
     };
   }
 }
