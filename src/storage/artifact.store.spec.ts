@@ -24,6 +24,9 @@ describe('ArtifactStore', () => {
     const store = new ArtifactStore(dataDir);
 
     await store.publish(transcript, metadata);
+    expect(
+      readFileSync(join(dataDir, 'dQw4w9WgXcQ', 'transcript.json'), 'utf8'),
+    ).toContain('dQw4w9WgXcQ');
 
     const storedTranscript = JSON.parse(
       readFileSync(join(dataDir, 'dQw4w9WgXcQ', 'transcript.json'), 'utf8'),

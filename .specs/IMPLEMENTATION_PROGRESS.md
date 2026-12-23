@@ -102,6 +102,37 @@
   - ING-14 through ING-18: caption failures map to the spec messages and write nothing
   - ING-30: player `videoDetails.videoId` mismatch fails with `Ingest failed`
   - ING-32, ING-35, ING-36, ING-37: playability mapping matches the spec predicates
-- **Commit hash**: pending
+- **Commit hash**: `c20d8aa8e9851b336879494cafa6d2ceaa4b5b40`
 - **Remaining issues**: none for S3
 - **Exact next phase**: transcript-ingest S4
+
+## transcript-ingest S4
+
+- **Feature / phase**: transcript-ingest S4
+- **Tasks completed**: Cache hit, unset effective language, language mismatch replace, invalid cache, retries, refresh invalidation. Requirements ING-21, ING-22, ING-24, ING-25, ING-26, ING-28, ING-29.
+- **Files changed**:
+  - `src/ingest/ingest.service.ts`, `src/ingest/ingest.cache.spec.ts`
+  - `src/storage/artifact.store.ts`, `src/storage/artifact.store.spec.ts`
+  - `src/youtube/captions.adapter.ts`, `src/youtube/captions.retry.spec.ts`
+  - `test/live.e2e-spec.ts`, `jest.config.js`
+  - `.specs/features/transcript-ingest/tasks.md`
+  - `.specs/STATE.md`
+  - `.specs/IMPLEMENTATION_PROGRESS.md`
+- **Tests executed**:
+  - `npm test -- src/youtube src/ingest src/storage`: 65 passed
+  - `npm test`: 94 passed
+- **Validators**:
+  - `npx tsc --noEmit`: pass
+  - `npm run lint`: pass
+  - `npm run build`: pass
+- **Acceptance criteria**:
+  - ING-21: second ingest reuses files and makes no caption or oEmbed call
+  - ING-22: invalid stored files fail with the refresh message and make no YouTube call
+  - ING-24: timeout retries 3 attempts
+  - ING-25: blocked failures are not retried
+  - ING-26: language-mismatch replace removes notes and records the warning
+  - ING-28: set language mismatch replaces the stored transcript
+  - ING-29: unset effective language cache-hits any valid stored language
+- **Commit hash**: pending
+- **Remaining issues**: feature proofs and verifier still required after S4 commit
+- **Exact next phase**: transcript-ingest feature gate, then study-notes S1

@@ -45,7 +45,6 @@ export class IngestService {
     language: string | undefined,
     refresh: boolean,
   ): Promise<IngestResult> {
-    void refresh;
     let videoId: string;
     try {
       videoId = parseVideoId(url);
@@ -61,52 +60,88 @@ export class IngestService {
       this.config.language,
     );
 
-    try {
-      const tracks = await this.captions.listTracks(videoId);
-      const track = selectTrack(tracks, effectiveLanguage);
-      const fetched = await this.captions.fetchTrack(
-        videoId,
-        track.language_code,
-        track.is_generated,
-      );
-      if (fetched.snippets.length === 0) {
-        return failure(`No transcript available for video ${videoId}`);
+    return this.store.withLock(videoId, async () => {
+      if (!refresh && this.store.directoryExists(videoId)) {
+        const cached = await this.store.readValidIngest(videoId);
+        if (cached === null) {
+          return failure(
+            `Stored files for video ${videoId} are invalid; run youtube-notes ingest ${url} --refresh`,
+          );
+        }
+        const languageMatches =
+          effectiveLanguage === undefined ||
+          cached.transcript.language_code === effectiveLanguage;
+        if (languageMatches) {
+          const warnings: string[] = [];
+          if (cached.transcript.is_generated) {
+            warnings.push(
+              `Warning: captions for ${videoId} are auto-generated`,
+            );
+          }
+          return {
+            ok: true,
+            output_dir: this.store.videoDir(videoId),
+            warnings,
+            error_message: null,
+          };
+        }
       }
-      const meta = await this.metadata.fetch(videoId);
-      const warnings: string[] = [];
-      if (fetched.is_generated) {
-        warnings.push(`Warning: captions for ${videoId} are auto-generated`);
-      }
-      const title = meta?.title ?? videoId;
-      const channel = meta?.channel ?? videoId;
-      if (meta === null) {
-        warnings.push(
-          `Warning: could not fetch video metadata for ${videoId}`,
+
+      try {
+        const tracks = await this.captions.listTracks(videoId);
+        const track = selectTrack(tracks, effectiveLanguage);
+        const fetched = await this.captions.fetchTrack(
+          videoId,
+          track.language_code,
+          track.is_generated,
         );
+        if (fetched.snippets.length === 0) {
+          return failure(`No transcript available for video ${videoId}`);
+        }
+        const meta = await this.metadata.fetch(videoId);
+        const warnings: string[] = [];
+        if (fetched.is_generated) {
+          warnings.push(`Warning: captions for ${videoId} are auto-generated`);
+        }
+        const title = meta?.title ?? videoId;
+        const channel = meta?.channel ?? videoId;
+        if (meta === null) {
+          warnings.push(
+            `Warning: could not fetch video metadata for ${videoId}`,
+          );
+        }
+        const transcript: TranscriptDocument = {
+          video_id: videoId,
+          language: fetched.language,
+          language_code: fetched.language_code,
+          is_generated: fetched.is_generated,
+          snippets: fetched.snippets,
+        };
+        const metadata: MetadataDocument = {
+          video_id: videoId,
+          source_url: url,
+          title,
+          channel,
+        };
+        const published = await this.store.publishUnlocked(
+          transcript,
+          metadata,
+        );
+        if (published.removedNotes) {
+          warnings.push(
+            `Warning: removed study notes for ${videoId}; run youtube-notes notes ${url} to regenerate`,
+          );
+        }
+        return {
+          ok: true,
+          output_dir: published.path,
+          warnings,
+          error_message: null,
+        };
+      } catch (error) {
+        return failure(captionErrorMessage(error, videoId, effectiveLanguage));
       }
-      const transcript: TranscriptDocument = {
-        video_id: videoId,
-        language: fetched.language,
-        language_code: fetched.language_code,
-        is_generated: fetched.is_generated,
-        snippets: fetched.snippets,
-      };
-      const metadata: MetadataDocument = {
-        video_id: videoId,
-        source_url: url,
-        title,
-        channel,
-      };
-      const outputDir = await this.store.publish(transcript, metadata);
-      return {
-        ok: true,
-        output_dir: outputDir,
-        warnings,
-        error_message: null,
-      };
-    } catch (error) {
-      return failure(captionErrorMessage(error, videoId, effectiveLanguage));
-    }
+    });
   }
 }
 

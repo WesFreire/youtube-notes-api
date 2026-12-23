@@ -148,6 +148,24 @@ function mapPlayability(playerJson: PlayerJson | undefined): void {
   }
 }
 
+async function retryTransient<T>(work: () => Promise<T>): Promise<T> {
+  let last: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await work();
+    } catch (error) {
+      last = error;
+      if (
+        !(error instanceof CaptionTimeout) &&
+        !(error instanceof CaptionConnection)
+      ) {
+        throw error;
+      }
+    }
+  }
+  throw last;
+}
+
 function mapLibraryError(error: unknown, blocked: boolean): never {
   if (blocked) {
     throw new RequestBlocked();
@@ -203,7 +221,7 @@ export class YoutubeTranscriptPlusCaptionClient implements CaptionClient {
   constructor(private readonly deps: CaptionAdapterDeps = {}) {}
 
   async listTracks(videoId: string): Promise<CaptionTrack[]> {
-    const capture = await this.capturePlayer(videoId);
+    const capture = await retryTransient(() => this.capturePlayer(videoId));
     return capture.tracks.map((track) => ({
       language: trackLanguage(track),
       language_code: track.languageCode ?? '',
@@ -234,28 +252,30 @@ export class YoutubeTranscriptPlusCaptionClient implements CaptionClient {
     }
     const transcriptUrl = rawUrl.replace(/&fmt=[^&]+/, '');
     const transcriptFetch = this.deps.transcriptFetch ?? defaultFetch;
-    try {
-      const response = await transcriptFetch({
-        url: transcriptUrl,
-        signal: AbortSignal.timeout(CAPTION_TIMEOUT_MS),
-      });
-      if (response.status === 429) {
-        throw new RequestBlocked();
+    return retryTransient(async () => {
+      try {
+        const response = await transcriptFetch({
+          url: transcriptUrl,
+          signal: AbortSignal.timeout(CAPTION_TIMEOUT_MS),
+        });
+        if (response.status === 429) {
+          throw new RequestBlocked();
+        }
+        if (!response.ok) {
+          throw new NoTranscript();
+        }
+        const xml = await response.text();
+        return {
+          video_id: videoId,
+          language: trackLanguage(selected),
+          language_code: languageCode,
+          is_generated: isGenerated,
+          snippets: parseTimedText(xml),
+        };
+      } catch (error) {
+        mapLibraryError(error, error instanceof RequestBlocked);
       }
-      if (!response.ok) {
-        throw new NoTranscript();
-      }
-      const xml = await response.text();
-      return {
-        video_id: videoId,
-        language: trackLanguage(selected),
-        language_code: languageCode,
-        is_generated: isGenerated,
-        snippets: parseTimedText(xml),
-      };
-    } catch (error) {
-      mapLibraryError(error, error instanceof RequestBlocked);
-    }
+    });
   }
 
   private async capturePlayer(videoId: string): Promise<Capture> {
@@ -290,6 +310,9 @@ export class YoutubeTranscriptPlusCaptionClient implements CaptionClient {
     try {
       await transcript.listLanguages(videoId);
     } catch (error) {
+      if (error instanceof Error && error.name === 'TimeoutError') {
+        throw new CaptionTimeout();
+      }
       if (blocked) {
         throw new RequestBlocked();
       }

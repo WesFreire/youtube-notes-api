@@ -9,4 +9,6 @@ module.exports = {
   testEnvironment: 'node',
   roots: ['<rootDir>/src', '<rootDir>/test'],
   testTimeout: 30000,
+  testPathIgnorePatterns:
+    process.env.YOUTUBE_NOTES_LIVE === '1' ? [] : ['/test/live\\.e2e-spec\\.ts$'],
 };

@@ -1,9 +1,11 @@
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type {
-  MetadataDocument,
-  TranscriptDocument,
+import {
+  metadataDocumentSchema,
+  transcriptDocumentSchema,
+  type MetadataDocument,
+  type TranscriptDocument,
 } from '../ingest/models';
 
 export type ArtifactStoreFs = {
@@ -43,21 +45,67 @@ export class ArtifactStore {
     }
   }
 
+  directoryExists(videoId: string): boolean {
+    return existsSync(this.videoDir(videoId));
+  }
+
+  async readValidIngest(
+    videoId: string,
+  ): Promise<{ transcript: TranscriptDocument; metadata: MetadataDocument } | null> {
+    try {
+      const transcript = transcriptDocumentSchema.parse(
+        JSON.parse(
+          await readFile(join(this.videoDir(videoId), 'transcript.json'), 'utf8'),
+        ),
+      );
+      const metadata = metadataDocumentSchema.parse(
+        JSON.parse(
+          await readFile(join(this.videoDir(videoId), 'metadata.json'), 'utf8'),
+        ),
+      );
+      if (
+        transcript.snippets.some(
+          (snippet) =>
+            snippet.text === undefined ||
+            snippet.start === undefined ||
+            snippet.duration === undefined,
+        )
+      ) {
+        return null;
+      }
+      return { transcript, metadata };
+    } catch {
+      return null;
+    }
+  }
+
+  async hasStudyArtifacts(videoId: string): Promise<boolean> {
+    try {
+      const names = await readdir(this.videoDir(videoId));
+      return names.some((name) =>
+        ['study_pack.json', 'notes.md', 'recall.md', 'study.pdf'].includes(name),
+      );
+    } catch {
+      return false;
+    }
+  }
+
   async publish(
     transcript: TranscriptDocument,
     metadata: MetadataDocument,
-  ): Promise<string> {
+  ): Promise<{ path: string; removedNotes: boolean }> {
     return this.withLock(transcript.video_id, () =>
       this.publishUnlocked(transcript, metadata),
     );
   }
 
-  private async publishUnlocked(
+  async publishUnlocked(
     transcript: TranscriptDocument,
     metadata: MetadataDocument,
-  ): Promise<string> {
+  ): Promise<{ path: string; removedNotes: boolean }> {
     const videoId = transcript.video_id;
     const target = this.videoDir(videoId);
+    const removedNotes = await this.hasStudyArtifacts(videoId);
     const tmp = join(this.dataDir, `.tmp-${videoId}-${process.pid}`);
     const backup = join(this.dataDir, `.bak-${videoId}-${process.pid}`);
     await mkdir(this.dataDir, { recursive: true });
@@ -91,6 +139,6 @@ export class ArtifactStore {
     if (movedOld) {
       await rm(backup, { recursive: true, force: true });
     }
-    return target;
+    return { path: target, removedNotes };
   }
 }
