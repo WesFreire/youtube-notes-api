@@ -3,7 +3,7 @@
   "promote_threshold": 2,
   "window_days": 45,
   "quarantine_threshold": 2,
-  "next_id": 2,
+  "next_id": 3,
   "lessons": [
     {
       "id": "L-001",
@@ -22,6 +22,24 @@
       ],
       "created": "2026-12-23T20:10:04Z",
       "last_seen": "2026-12-23T20:10:04Z"
+    },
+    {
+      "id": "L-002",
+      "key": "weak_test::provider error mapping must prefer body text over sdk status prefixed messages",
+      "text": "Provider error mapping must prefer body text over SDK status-prefixed messages",
+      "signal": "weak_test",
+      "scope": "llm",
+      "status": "candidate",
+      "features": [
+        "study-notes"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "src/llm/openai.adapter.ts:57 (llm)"
+      ],
+      "created": "2026-12-23T20:19:25Z",
+      "last_seen": "2026-12-23T20:19:25Z"
     }
   ]
 }

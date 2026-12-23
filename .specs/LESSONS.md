@@ -20,6 +20,12 @@ Seen once or not yet corroborated. Tracked, not trusted.
 - evidence: src/youtube/captions.retry.spec.ts:25 (youtube)
 - last seen: 2026-12-23T20:10:04Z
 
+### L-002 - Provider error mapping must prefer body text over SDK status-prefixed messages
+- signal: `weak_test` · recurrence: 1 feature(s) · scope: `llm` · harmful: 0
+- features: study-notes
+- evidence: src/llm/openai.adapter.ts:57 (llm)
+- last seen: 2026-12-23T20:19:25Z
+
 ## Quarantined (failed when applied - ignore)
 
 A confirmed lesson that recurred alongside failure. Kept for the maintainer to review.
