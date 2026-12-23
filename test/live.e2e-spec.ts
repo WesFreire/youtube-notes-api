@@ -7,7 +7,7 @@ import { OEmbedMetadataClient } from '../src/youtube/metadata.adapter';
 import { IngestService } from '../src/ingest/ingest.service';
 
 describe('live ingest', () => {
-  it('ING-05 live ingest of dQw4w9WgXcQ writes timestamped snippets', async () => {
+  it('ING-05 live ingest snippets include start and duration', async () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'ing-live-'));
     const service = new IngestService(
       new YoutubeTranscriptPlusCaptionClient(),

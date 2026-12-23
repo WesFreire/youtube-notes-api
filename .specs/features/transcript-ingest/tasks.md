@@ -21,7 +21,7 @@ INGEST-SPIKE recorded 2026-12-23. S1 may start after platform.
 Proof: run live | snippets include start and duration
 
 **C2** - INGEST-SPIKE records cloned player JSON, selected-track fetch, and live ANDROID age-restricted playability before S1 (ING-11, ING-18, ING-27, ING-32, ING-34)
-Proof: `.specs/features/transcript-ingest/spec.md` External behavior rows for those payloads are `sandbox` (recorded 2026-12-23)
+Proof: `python3 -c "from pathlib import Path; t=Path('.specs/features/transcript-ingest/spec.md').read_text(); rows=[ln for ln in t.splitlines() if ln.startswith('|') and '| sandbox |' in ln]; assert len(rows)>=7; print('sandbox', len(rows))"`
 
 ## Handoff
 
