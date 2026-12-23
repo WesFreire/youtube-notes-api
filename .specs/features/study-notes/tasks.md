@@ -16,5 +16,5 @@
 ## Handoff
 
 **Settled mid-build:** none
-**Dispatched:** none
+**Dispatched:** Verifier at 5bcf989 returned
 **Walked:** none

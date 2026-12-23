@@ -173,5 +173,6 @@
 - **Tasks completed**: Cache hit, model or language miss, invalid pack, refresh drops recall and PDF, summary staging, failed publish, transcript change. Requirements NOTE-17, NOTE-18, NOTE-20, NOTE-23, NOTE-25, NOTE-27, NOTE-28, NOTE-29.
 - **Tests executed**: `npm test -- src/notes src/llm`: 38 passed; `npm test`: 133 passed
 - **Validators**: tsc, lint, build pass
-- **Commit hash**: pending
-- **Exact next phase**: study-notes feature gate, then recall S1
+- **Commit hash**: `5bcf9895cc2c12dd8f3a3daabc0eac1c56f36b9b`
+- **Fix commit**: `948b1f48644b7bdfa3a70bf9cbc8f5c37d4c2090`
+- **Exact next phase**: recall S1
