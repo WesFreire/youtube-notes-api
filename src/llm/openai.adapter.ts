@@ -57,7 +57,11 @@ export class OpenAICompatibleClient implements LlmClient {
         throw new LlmFailed(
           providerMessage({
             message: error.message,
-            error: error.error,
+            error:
+              error.error ??
+              (typeof (error as { error?: unknown }).error === 'string'
+                ? (error as { error?: unknown }).error
+                : undefined),
           }),
         );
       }

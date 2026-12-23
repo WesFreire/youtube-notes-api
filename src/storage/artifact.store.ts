@@ -146,8 +146,9 @@ export class ArtifactStore {
     pack: { video_id: string },
     markdown: string,
     transcriptBytes: Buffer,
+    videoId = pack.video_id,
   ): Promise<{ removedRecall: boolean; removedPdf: boolean }> {
-    const directory = this.videoDir(pack.video_id);
+    const directory = this.videoDir(videoId);
     const current = await readFile(join(directory, 'transcript.json'));
     if (!current.equals(transcriptBytes)) {
       throw new Error('Note generation failed');
@@ -178,13 +179,23 @@ export class ArtifactStore {
     const removedPdf = existsSync(pdfPath);
     const tmpPack = join(directory, `.tmp-study_pack-${process.pid}.json`);
     const tmpNotes = join(directory, `.tmp-notes-${process.pid}.md`);
+    const bakRecall = join(directory, `.bak-recall-${process.pid}.md`);
+    const bakPdf = join(directory, `.bak-pdf-${process.pid}`);
+    let movedRecall = false;
+    let movedPdf = false;
     try {
       await this.fsOps.writeFile(tmpPack, `${JSON.stringify(pack, null, 2)}\n`);
       await this.fsOps.writeFile(tmpNotes, markdown);
       await rename(tmpPack, packPath);
       await rename(tmpNotes, notesPath);
-      await rm(recallPath, { force: true });
-      await rm(pdfPath, { force: true });
+      if (existsSync(recallPath)) {
+        await rename(recallPath, bakRecall);
+        movedRecall = true;
+      }
+      if (existsSync(pdfPath)) {
+        await rename(pdfPath, bakPdf);
+        movedPdf = true;
+      }
     } catch (error) {
       await rm(tmpPack, { force: true });
       await rm(tmpNotes, { force: true });
@@ -198,7 +209,19 @@ export class ArtifactStore {
       } else {
         await rm(notesPath, { force: true });
       }
+      if (movedRecall) {
+        await rename(bakRecall, recallPath);
+      }
+      if (movedPdf) {
+        await rename(bakPdf, pdfPath);
+      }
       throw error;
+    }
+    if (movedRecall) {
+      await rm(bakRecall, { force: true });
+    }
+    if (movedPdf) {
+      await rm(bakPdf, { force: true });
     }
     return { removedRecall, removedPdf };
   }

@@ -311,4 +311,43 @@ describe('NotesService S4', () => {
       previousNotes,
     );
   });
+
+  it('NOTE-03 stores video_id from metadata', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'note-03-meta-'));
+    seed(dataDir);
+    writeFileSync(
+      join(dataDir, VIDEO_ID, 'metadata.json'),
+      JSON.stringify({
+        video_id: 'OTHERVIDEO1',
+        source_url: WATCH_URL,
+        title: 'Title',
+        channel: 'Channel',
+      }),
+    );
+    await new NotesService(
+      generatingLlm(),
+      new ArtifactStore(dataDir),
+      config(dataDir),
+    ).run(VIDEO_ID, WATCH_URL, false);
+    const stored = JSON.parse(
+      readFileSync(join(dataDir, VIDEO_ID, 'study_pack.json'), 'utf8'),
+    ) as { video_id: string };
+    expect(stored.video_id).toBe('OTHERVIDEO1');
+  });
+
+  it('NOTE-28 maps a publish write failure to Note generation failed', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'note-28-svc-'));
+    seed(dataDir);
+    const store = new ArtifactStore(dataDir, {
+      writeFile: async () => {
+        throw new Error('disk full');
+      },
+    });
+    const result = await new NotesService(
+      generatingLlm(),
+      store,
+      config(dataDir),
+    ).run(VIDEO_ID, WATCH_URL, false);
+    expect(result.error_message).toBe('Note generation failed');
+  });
 });

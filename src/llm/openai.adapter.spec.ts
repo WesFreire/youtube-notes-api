@@ -1,3 +1,4 @@
+import { providerMessage } from './llm-errors';
 import { OpenAICompatibleClient } from './openai.adapter';
 
 describe('OpenAICompatibleClient', () => {
@@ -15,5 +16,14 @@ describe('OpenAICompatibleClient', () => {
     expect(
       (client as unknown as { client: { baseURL: string } }).client.baseURL,
     ).toContain('http://127.0.0.1:11434/v1');
+  });
+
+  it('NOTE-19 uses provider body text when JSON message is absent', () => {
+    expect(
+      providerMessage({
+        message: '500 upstream exploded',
+        error: 'upstream exploded',
+      }),
+    ).toBe('upstream exploded');
   });
 });

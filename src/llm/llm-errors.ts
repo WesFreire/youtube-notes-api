@@ -39,7 +39,7 @@ export function providerMessage(error: {
   message?: string;
   error?: unknown;
 }): string {
-  let body: unknown = error.error ?? error;
+  let body: unknown = error.error;
   if (Array.isArray(body) && body.length > 0) {
     body = body[0];
   }
@@ -56,5 +56,7 @@ export function providerMessage(error: {
   if (typeof body === 'string' && body.trim()) {
     return body.trim();
   }
-  return error.message ?? 'unknown error';
+  const sdk = error.message ?? 'unknown error';
+  const stripped = sdk.replace(/^\d+\s+/, '').trim();
+  return stripped.length > 0 ? stripped : sdk;
 }

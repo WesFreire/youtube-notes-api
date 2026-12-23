@@ -128,7 +128,7 @@ export class NotesService {
       const summary = await this.summarize(topics, transcript.language_code);
 
       const pack: StudyPack = {
-        video_id: videoId,
+        video_id: metadata.video_id,
         title: metadata.title,
         source_url: metadata.source_url,
         language_code: transcript.language_code,
@@ -144,6 +144,7 @@ export class NotesService {
           pack,
           renderMarkdown(pack),
           transcriptBytes,
+          videoId,
         );
         const warnings: string[] = [];
         if (published.removedRecall) {
@@ -161,7 +162,7 @@ export class NotesService {
         if (error instanceof Error && error.message === 'Note generation failed') {
           return fail('Note generation failed');
         }
-        throw error;
+        return fail('Note generation failed');
       }
     } catch (error) {
       if (error instanceof InvalidStudyNotes) {
