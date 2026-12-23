@@ -183,5 +183,5 @@
 - **Tasks completed**: Read pack, fake LLM, write cards, quizzes, Markdown. Requirements RECALL-01, RECALL-02, RECALL-03, RECALL-04, RECALL-05, RECALL-08, RECALL-19.
 - **Tests executed**: `npm test -- src/recall --verbose`: 7 passed; `npm test`: 143 passed
 - **Validators**: tsc, lint, build pass
-- **Commit hash**: pending
+- **Commit hash**: `8b1d580a1e947a9a0f55f7f695ed4a256333867d`
 - **Exact next phase**: recall S2
