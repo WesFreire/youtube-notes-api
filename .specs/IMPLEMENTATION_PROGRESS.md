@@ -368,5 +368,5 @@
 - **Tasks completed**: Crash requeue, resume checkpoint, SQLite reconcile, ready SQLite ping. Requirements JOB-20, JOB-24, JOB-25, JOB-26, JOB-30, JOB-35, JOB-38.
 - **Tests executed**: `npm test -- src/jobs src/videos test`: 58 passed; `npm test`: 235 passed
 - **Validators**: tsc, lint, build pass
-- **Commit hash**: pending
+- **Commit hash**: `eef1c00221fcccabfafc6f6b9a201d56aaf871b4`
 - **Exact next phase**: video-jobs feature acceptance gate
