@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { studyPackSchema } from '../notes/models';
+import { studyPackSchema, type StudyPack } from '../notes/models';
 import { ArtifactStore } from '../storage/artifact.store';
 import { extractPdf, normalizeWhitespace } from './pdf.extract';
 import { renderPdf } from './pdf.renderer';
@@ -16,28 +17,100 @@ export type ExportResult = {
 export class ExportService {
   constructor(private readonly store: ArtifactStore) {}
 
-  async run(videoId: string, refresh: boolean): Promise<ExportResult> {
-    void refresh;
-    const directory = this.store.videoDir(videoId);
-    const pack = studyPackSchema.parse(
-      JSON.parse(await readFile(join(directory, 'study_pack.json'), 'utf8')),
+  async run(
+    videoId: string,
+    refresh: boolean,
+    sourceUrl?: string,
+  ): Promise<ExportResult> {
+    return this.store.withLock(videoId, () =>
+      this.runUnlocked(videoId, refresh, sourceUrl),
     );
-    const bytes = await renderPdf(pack);
-    const extracted = await extractPdf(bytes);
-    if (
-      !bytes.subarray(0, 4).equals(Buffer.from('%PDF')) ||
-      extracted.pages < 1 ||
-      !normalizeWhitespace(extracted.text).includes(
-        normalizeWhitespace(pack.title),
-      )
-    ) {
-      return {
-        ok: false,
-        warnings: [],
-        error_message: 'PDF export failed',
-      };
-    }
-    await writeFile(join(directory, 'study.pdf'), bytes);
-    return { ok: true, warnings: [], error_message: null };
   }
+
+  private async runUnlocked(
+    videoId: string,
+    refresh: boolean,
+    sourceUrl?: string,
+  ): Promise<ExportResult> {
+    if (!refresh && this.store.pdfExists(videoId)) {
+      return { ok: true, warnings: [], error_message: null };
+    }
+    const directory = this.store.videoDir(videoId);
+    const packPath = join(directory, 'study_pack.json');
+    const url = sourceUrl ?? (await this.knownUrl(videoId));
+    if (!existsSync(packPath)) {
+      return fail(
+        `No study notes found for video ${videoId}; run youtube-notes notes ${url} first`,
+      );
+    }
+    let packBytes: Buffer;
+    let pack: StudyPack;
+    try {
+      packBytes = await readFile(packPath);
+      pack = studyPackSchema.parse(JSON.parse(packBytes.toString('utf8')));
+      if (pack.topics.length === 0) {
+        throw new Error('zero topics');
+      }
+    } catch {
+      return fail(
+        `Study notes for video ${videoId} are invalid; run youtube-notes notes ${url} --force`,
+      );
+    }
+    if (pack.flashcards.length === 0 || pack.quizzes.length === 0) {
+      return fail(
+        `No recall items found for video ${videoId}; run youtube-notes recall ${pack.source_url} first`,
+      );
+    }
+    try {
+      const bytes = await renderPdf(pack);
+      const extracted = await extractPdf(bytes);
+      if (
+        !bytes.subarray(0, 4).equals(Buffer.from('%PDF')) ||
+        extracted.pages < 1 ||
+        !normalizeWhitespace(extracted.text).includes(
+          normalizeWhitespace(pack.title),
+        )
+      ) {
+        return fail('PDF export failed');
+      }
+      await this.store.publishPdf(videoId, bytes, packBytes);
+      return { ok: true, warnings: [], error_message: null };
+    } catch {
+      return fail('PDF export failed');
+    }
+  }
+
+  private async knownUrl(videoId: string): Promise<string> {
+    const packPath = join(this.store.videoDir(videoId), 'study_pack.json');
+    if (existsSync(packPath)) {
+      try {
+        const parsed = JSON.parse(await readFile(packPath, 'utf8')) as {
+          source_url?: unknown;
+        };
+        if (typeof parsed.source_url === 'string' && parsed.source_url.trim()) {
+          return parsed.source_url;
+        }
+      } catch {
+        // Fall through.
+      }
+    }
+    const metadataPath = join(this.store.videoDir(videoId), 'metadata.json');
+    if (existsSync(metadataPath)) {
+      try {
+        const parsed = JSON.parse(await readFile(metadataPath, 'utf8')) as {
+          source_url?: unknown;
+        };
+        if (typeof parsed.source_url === 'string' && parsed.source_url.trim()) {
+          return parsed.source_url;
+        }
+      } catch {
+        // Fall through.
+      }
+    }
+    return `https://www.youtube.com/watch?v=${videoId}`;
+  }
+}
+
+function fail(message: string): ExportResult {
+  return { ok: false, warnings: [], error_message: message };
 }

@@ -299,5 +299,14 @@
 - **Tasks completed**: Timestamps, answer separation, no LLM, files unchanged. Requirements PDF-06, PDF-07, PDF-08, PDF-09.
 - **Tests executed**: `npm test -- src/export --verbose`: 9 passed
 - **Validators**: tsc, lint pass
-- **Commit hash**: pending
+- **Commit hash**: `52fd4eadc98c02c976926925887509e490f2f529`
 - **Exact next phase**: pdf-export S3
+
+## pdf-export S3
+
+- **Feature / phase**: pdf-export S3
+- **Tasks completed**: Missing pack, invalid pack, missing recall, failed write, cache hit, refresh, pack-byte check, export failure. Requirements PDF-10, PDF-11, PDF-12, PDF-13, PDF-16, PDF-17, PDF-18, PDF-19.
+- **Tests executed**: `npm test -- src/export --verbose`: 17 passed
+- **Validators**: tsc, lint pass
+- **Commit hash**: pending
+- **Exact next phase**: pdf-export S4

@@ -279,4 +279,36 @@ export class ArtifactStore {
     }
     return { removedPdf: previousPdf !== null };
   }
+
+  pdfExists(videoId: string): boolean {
+    return existsSync(join(this.videoDir(videoId), 'study.pdf'));
+  }
+
+  async publishPdf(
+    videoId: string,
+    pdfBytes: Buffer,
+    packBytes: Buffer,
+  ): Promise<void> {
+    const directory = this.videoDir(videoId);
+    const packPath = join(directory, 'study_pack.json');
+    const pdfPath = join(directory, 'study.pdf');
+    const current = existsSync(packPath) ? await readFile(packPath) : null;
+    if (current === null || !current.equals(packBytes)) {
+      throw new Error('PDF export failed');
+    }
+    const previousPdf = existsSync(pdfPath) ? await readFile(pdfPath) : null;
+    const tmpPdf = join(directory, `.tmp-study-${process.pid}.pdf`);
+    try {
+      await this.fsOps.writeFile(tmpPdf, pdfBytes);
+      await rename(tmpPdf, pdfPath);
+    } catch (error) {
+      await rm(tmpPdf, { force: true });
+      if (previousPdf !== null) {
+        await this.fsOps.writeFile(pdfPath, previousPdf);
+      } else {
+        await rm(pdfPath, { force: true });
+      }
+      throw error;
+    }
+  }
 }
