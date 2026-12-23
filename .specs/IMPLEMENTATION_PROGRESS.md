@@ -155,5 +155,14 @@
 - **Tasks completed**: Language prompt, chunking, chunk-local starts, failed chunk, invalid reply retry. Requirements NOTE-06, NOTE-08, NOTE-09, NOTE-10, NOTE-11, NOTE-12, NOTE-21, NOTE-22.
 - **Tests executed**: `npm test -- src/notes src/llm`: 19 passed; `npm test`: 114 passed
 - **Validators**: tsc, lint, build pass
-- **Commit hash**: pending
+- **Commit hash**: `3343f2502a3f2872b3c80fad2c441cc4b5fa14ff`
 - **Exact next phase**: study-notes S3
+
+## study-notes S3
+
+- **Feature / phase**: study-notes S3
+- **Tasks completed**: Missing or invalid files, config, provider errors, ingest files unchanged, base URL. Requirements NOTE-13, NOTE-14, NOTE-15, NOTE-16, NOTE-19, NOTE-26, NOTE-30.
+- **Tests executed**: `npm test -- src/notes src/llm`: 30 passed; `npm test`: 125 passed
+- **Validators**: tsc, lint, build pass
+- **Commit hash**: pending
+- **Exact next phase**: study-notes S4

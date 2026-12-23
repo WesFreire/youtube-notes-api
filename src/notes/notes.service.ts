@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { APP_CONFIG, type AppConfig } from '../config/app-config';
@@ -7,6 +8,7 @@ import {
   type LlmClient,
   type LlmMessage,
 } from '../llm/llm-client';
+import { LlmError } from '../llm/llm-errors';
 import { ArtifactStore } from '../storage/artifact.store';
 import {
   metadataDocumentSchema,
@@ -52,8 +54,16 @@ export class NotesService {
     sourceUrl: string,
     refresh: boolean,
   ): Promise<NotesResult> {
-    void sourceUrl;
     void refresh;
+    if (!isPresent(this.config.model)) {
+      return fail('Set YOUTUBE_NOTES_MODEL to the model name');
+    }
+    const transcriptPath = join(this.store.videoDir(videoId), 'transcript.json');
+    if (!existsSync(transcriptPath)) {
+      return fail(
+        `No transcript found for video ${videoId}; run youtube-notes ingest ${sourceUrl} first`,
+      );
+    }
     try {
       const transcript = transcriptDocumentSchema.parse(
         JSON.parse(
@@ -71,6 +81,16 @@ export class NotesService {
           ),
         ),
       );
+      if (transcript.snippets.length === 0) {
+        return fail(
+          `Stored files for video ${videoId} are invalid; run youtube-notes ingest ${sourceUrl} --force`,
+        );
+      }
+      if (!isPresent(this.config.apiKey)) {
+        return fail(
+          'Set OPENAI_API_KEY (any value for local servers such as Ollama)',
+        );
+      }
 
       const topics: Topic[] = [];
       for (const chunk of chunkSnippets(transcript.snippets)) {
@@ -104,13 +124,16 @@ export class NotesService {
       return { ok: true, warnings: [], error_message: null };
     } catch (error) {
       if (error instanceof InvalidStudyNotes) {
-        return {
-          ok: false,
-          warnings: [],
-          error_message: `The model returned invalid study notes for video ${videoId}`,
-        };
+        return fail(
+          `The model returned invalid study notes for video ${videoId}`,
+        );
       }
-      throw error;
+      if (error instanceof LlmError) {
+        return fail(error.mappedMessage);
+      }
+      return fail(
+        `Stored files for video ${videoId} are invalid; run youtube-notes ingest ${sourceUrl} --force`,
+      );
     }
   }
 
@@ -139,6 +162,14 @@ export class NotesService {
     }
     throw new InvalidStudyNotes();
   }
+}
+
+function isPresent(value: string | undefined): boolean {
+  return value !== undefined && value.trim().length > 0;
+}
+
+function fail(message: string): NotesResult {
+  return { ok: false, warnings: [], error_message: message };
 }
 
 function checkStarts(topics: Topic[], snippets: Snippet[]): void {
