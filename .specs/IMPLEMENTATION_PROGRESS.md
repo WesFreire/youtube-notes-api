@@ -341,5 +341,5 @@
 - **Tasks completed**: Cache hit, language or model miss, in-flight duplicate, failed resubmit, invalid URL, list, 404, bad id. Requirements JOB-05, JOB-06, JOB-07, JOB-08, JOB-12, JOB-13, JOB-22, JOB-27, JOB-28, JOB-34.
 - **Tests executed**: `npm test -- src/jobs src/videos test`: 35 passed; `npm test`: 212 passed
 - **Validators**: tsc, lint, build pass
-- **Commit hash**: pending
+- **Commit hash**: `9a4ee1dd76eb3e2f59f9f03d572bff412ba736fe`
 - **Exact next phase**: video-jobs S3
