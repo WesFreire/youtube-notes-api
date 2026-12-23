@@ -2,7 +2,9 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   NotFoundException,
+  StreamableFile,
   Param,
   Post,
   Query,
@@ -56,5 +58,41 @@ export class VideosController {
   @Get('videos/:videoId')
   video(@Param('videoId') videoId: string) {
     return this.jobs.getVideo(videoId);
+  }
+
+  @Get('videos/:videoId/transcript')
+  transcript(@Param('videoId') videoId: string) {
+    return this.jobs.getTranscript(videoId);
+  }
+
+  @Get('videos/:videoId/notes')
+  notes(@Param('videoId') videoId: string) {
+    return this.jobs.getNotes(videoId);
+  }
+
+  @Get('videos/:videoId/notes.md')
+  @Header('Content-Type', 'text/markdown; charset=utf-8')
+  notesMarkdown(@Param('videoId') videoId: string) {
+    return this.jobs.getNotesMarkdown(videoId);
+  }
+
+  @Get('videos/:videoId/recall')
+  recall(@Param('videoId') videoId: string) {
+    return this.jobs.getRecall(videoId);
+  }
+
+  @Get('videos/:videoId/recall.md')
+  @Header('Content-Type', 'text/markdown; charset=utf-8')
+  recallMarkdown(@Param('videoId') videoId: string) {
+    return this.jobs.getRecallMarkdown(videoId);
+  }
+
+  @Get('videos/:videoId/pdf')
+  pdf(@Param('videoId') videoId: string) {
+    const bytes = this.jobs.getPdf(videoId);
+    return new StreamableFile(bytes, {
+      type: 'application/pdf',
+      disposition: 'attachment; filename="study.pdf"',
+    });
   }
 }

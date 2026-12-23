@@ -4,12 +4,19 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { APP_CONFIG, type AppConfig } from '../config/app-config';
 import { resolveEffectiveLanguage } from '../ingest/effective-language';
-import { studyPackSchema } from '../notes/models';
+import { renderMarkdown } from '../notes/markdown';
+import { studyPackSchema, type StudyPack } from '../notes/models';
+import { renderRecall } from '../recall/markdown';
+import {
+  metadataDocumentSchema,
+  transcriptDocumentSchema,
+} from '../ingest/models';
 import { ArtifactStore } from '../storage/artifact.store';
 import { SqliteIndex, type JobRow, type VideoRow } from '../storage/sqlite';
 import { InvalidVideoUrl, parseVideoId } from '../youtube/urls';
@@ -243,6 +250,189 @@ export class JobsService {
 
   hasActiveJob(videoId: string): boolean {
     return this.activeJob(videoId) !== null;
+  }
+
+  getTranscript(videoId: string): {
+    transcript: unknown;
+    metadata: unknown;
+  } {
+    this.requireIdle(videoId);
+    const dir = this.store.videoDir(videoId);
+    const transcriptPath = join(dir, 'transcript.json');
+    const metadataPath = join(dir, 'metadata.json');
+    if (!existsSync(transcriptPath) || !existsSync(metadataPath)) {
+      throw new NotFoundException({
+        error: { code: 'not_found', message: 'Transcript not found', details: {} },
+      });
+    }
+    try {
+      return {
+        transcript: transcriptDocumentSchema.parse(
+          JSON.parse(readFileSync(transcriptPath, 'utf8')),
+        ),
+        metadata: metadataDocumentSchema.parse(
+          JSON.parse(readFileSync(metadataPath, 'utf8')),
+        ),
+      };
+    } catch {
+      throw new UnprocessableEntityException({
+        error: {
+          code: 'invalid_artifact',
+          message: `Stored files for video ${videoId} are invalid; run youtube-notes ingest https://www.youtube.com/watch?v=${videoId} --force`,
+          details: {},
+        },
+      });
+    }
+  }
+
+  getNotes(videoId: string): { study_pack: StudyPack; markdown: string } {
+    this.requireIdle(videoId);
+    const pack = this.readPack(videoId, true);
+    const markdown = this.readOrRepairMarkdown(videoId, 'notes.md', () =>
+      renderMarkdown(pack),
+    );
+    return { study_pack: pack, markdown };
+  }
+
+  getNotesMarkdown(videoId: string): string {
+    this.requireIdle(videoId);
+    const pack = this.readPack(videoId, true);
+    return this.readOrRepairMarkdown(videoId, 'notes.md', () =>
+      renderMarkdown(pack),
+    );
+  }
+
+  getRecall(videoId: string): {
+    flashcards: StudyPack['flashcards'];
+    quizzes: StudyPack['quizzes'];
+    recall_model: string | undefined;
+    markdown: string;
+  } {
+    this.requireIdle(videoId);
+    const pack = this.readPack(videoId, false);
+    if (pack.flashcards.length === 0 || pack.quizzes.length === 0) {
+      throw new NotFoundException({
+        error: { code: 'not_found', message: 'Recall not found', details: {} },
+      });
+    }
+    const markdown = this.readOrRepairMarkdown(videoId, 'recall.md', () =>
+      renderRecall(pack),
+    );
+    return {
+      flashcards: pack.flashcards,
+      quizzes: pack.quizzes,
+      recall_model: pack.recall_model,
+      markdown,
+    };
+  }
+
+  getRecallMarkdown(videoId: string): string {
+    this.requireIdle(videoId);
+    const pack = this.readPack(videoId, false);
+    if (pack.flashcards.length === 0 || pack.quizzes.length === 0) {
+      throw new NotFoundException({
+        error: { code: 'not_found', message: 'Recall not found', details: {} },
+      });
+    }
+    return this.readOrRepairMarkdown(videoId, 'recall.md', () =>
+      renderRecall(pack),
+    );
+  }
+
+  getPdf(videoId: string): Buffer {
+    this.requireIdle(videoId);
+    const pdfPath = join(this.store.videoDir(videoId), 'study.pdf');
+    if (existsSync(pdfPath)) {
+      return readFileSync(pdfPath);
+    }
+    const packPath = join(this.store.videoDir(videoId), 'study_pack.json');
+    if (!existsSync(packPath)) {
+      throw new NotFoundException({
+        error: { code: 'not_found', message: 'PDF not found', details: {} },
+      });
+    }
+    try {
+      const pack = studyPackSchema.parse(
+        JSON.parse(readFileSync(packPath, 'utf8')),
+      );
+      if (pack.flashcards.length === 0 || pack.quizzes.length === 0) {
+        throw new NotFoundException({
+          error: { code: 'not_found', message: 'PDF not found', details: {} },
+        });
+      }
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw error;
+      }
+      throw new UnprocessableEntityException({
+        error: {
+          code: 'invalid_artifact',
+          message: 'PDF export failed',
+          details: {},
+        },
+      });
+    }
+    throw new UnprocessableEntityException({
+      error: {
+        code: 'invalid_artifact',
+        message: 'PDF export failed',
+        details: {},
+      },
+    });
+  }
+
+  private requireIdle(videoId: string): void {
+    this.requireVideoId(videoId);
+    this.reconcileVideo(videoId);
+    if (this.activeJob(videoId) !== null) {
+      throw new ConflictException({
+        error: {
+          code: 'conflict',
+          message: 'Artifacts are unavailable while a job is running',
+          details: {},
+        },
+      });
+    }
+  }
+
+  private readPack(videoId: string, notesOnly: boolean): StudyPack {
+    const packPath = join(this.store.videoDir(videoId), 'study_pack.json');
+    if (!existsSync(packPath)) {
+      throw new NotFoundException({
+        error: {
+          code: 'not_found',
+          message: notesOnly ? 'Notes not found' : 'Recall not found',
+          details: {},
+        },
+      });
+    }
+    try {
+      return studyPackSchema.parse(
+        JSON.parse(readFileSync(packPath, 'utf8')),
+      );
+    } catch {
+      throw new UnprocessableEntityException({
+        error: {
+          code: 'invalid_artifact',
+          message: `Study notes for video ${videoId} are invalid; run youtube-notes notes https://www.youtube.com/watch?v=${videoId} --refresh`,
+          details: {},
+        },
+      });
+    }
+  }
+
+  private readOrRepairMarkdown(
+    videoId: string,
+    name: 'notes.md' | 'recall.md',
+    render: () => string,
+  ): string {
+    const path = join(this.store.videoDir(videoId), name);
+    if (existsSync(path)) {
+      return readFileSync(path, 'utf8');
+    }
+    const markdown = render();
+    writeFileSync(path, markdown);
+    return markdown;
   }
 
   private activeJob(videoId: string): JobRow | null {

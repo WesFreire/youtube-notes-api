@@ -343,3 +343,12 @@
 - **Validators**: tsc, lint, build pass
 - **Commit hash**: `9a4ee1dd76eb3e2f59f9f03d572bff412ba736fe`
 - **Exact next phase**: video-jobs S3
+
+## video-jobs S3
+
+- **Feature / phase**: video-jobs S3
+- **Tasks completed**: GET notes, recall, PDF, Markdown repair, 409 while processing. Requirements JOB-09, JOB-10, JOB-11, JOB-14, JOB-23, JOB-33, JOB-39.
+- **Tests executed**: `npm test -- src/jobs src/videos test`: 42 passed; `npm test`: 219 passed
+- **Validators**: tsc, lint, build pass
+- **Commit hash**: pending
+- **Exact next phase**: video-jobs S4

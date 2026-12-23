@@ -132,10 +132,10 @@ Each test name starts with its requirement ID.
 ## Handoff
 
 - **Feature**: video-jobs
-- **Phase / Slice**: S2 complete
-- **Completed**: platform; transcript-ingest; study-notes; recall; pdf-export; video-jobs S1; video-jobs S2
+- **Phase / Slice**: S3 complete
+- **Completed**: platform; transcript-ingest; study-notes; recall; pdf-export; video-jobs S1–S3
 - **In-progress**: none
-- **Next step**: video-jobs S3
+- **Next step**: video-jobs S4
 - **Blockers**: none
-- **Uncommitted files**: none after S2 commit
+- **Uncommitted files**: none after S3 commit
 - **Branch**: main
