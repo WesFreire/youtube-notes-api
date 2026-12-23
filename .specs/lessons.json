@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "promote_threshold": 2,
+  "window_days": 45,
+  "quarantine_threshold": 2,
+  "next_id": 2,
+  "lessons": [
+    {
+      "id": "L-001",
+      "key": "weak_test::retry tests must cover both timeout and connection loss not only the timeout path",
+      "text": "Retry tests must cover both timeout and connection loss, not only the timeout path",
+      "signal": "weak_test",
+      "scope": "youtube",
+      "status": "candidate",
+      "features": [
+        "transcript-ingest"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "src/youtube/captions.retry.spec.ts:25 (youtube)"
+      ],
+      "created": "2026-12-23T20:10:04Z",
+      "last_seen": "2026-12-23T20:10:04Z"
+    }
+  ]
+}
