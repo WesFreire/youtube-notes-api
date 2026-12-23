@@ -72,6 +72,36 @@
   - ING-23: missing set language fails with `No transcript available for language <code> on video <video_id>` and writes nothing
   - ING-27: adapter downloads the track matching both `language_code` and `is_generated`
   - ING-33: call language wins, else `YOUTUBE_NOTES_LANGUAGE`, else unset
-- **Commit hash**: pending
+- **Commit hash**: `8b96f8f7c362663808fac1e41358ff501c8f0847`
 - **Remaining issues**: none for S2
 - **Exact next phase**: transcript-ingest S3
+
+## transcript-ingest S3
+
+- **Feature / phase**: transcript-ingest S3
+- **Tasks completed**: Fail closed on bad URL, caption errors, empty snippets, player id mismatch, failed write. Requirements ING-03, ING-12, ING-13, ING-14, ING-15, ING-16, ING-17, ING-18, ING-30, ING-32, ING-35, ING-36, ING-37.
+- **Files changed**:
+  - `src/youtube/caption-errors.ts`
+  - `src/youtube/captions.adapter.ts`, `src/youtube/captions.adapter.spec.ts`
+  - `src/ingest/ingest.service.ts`, `src/ingest/ingest.fail-closed.spec.ts`, `src/ingest/select-track.ts`
+  - `src/storage/artifact.store.ts`, `src/storage/artifact.store.spec.ts`
+  - `.specs/features/transcript-ingest/tasks.md`
+  - `.specs/STATE.md`
+  - `.specs/IMPLEMENTATION_PROGRESS.md`
+- **Tests executed**:
+  - `npm test -- src/youtube src/ingest src/storage`: 57 passed
+  - `npm test`: 86 passed
+- **Validators**:
+  - `npx tsc --noEmit`: pass
+  - `npm run lint`: pass
+  - `npm run build`: pass
+- **Acceptance criteria**:
+  - ING-03: empty snippets fail with `No transcript available for video <video_id>` and write no directory
+  - ING-12: failed publish restores the previous directory
+  - ING-13: invalid URL fails with `Invalid YouTube video URL` and writes nothing
+  - ING-14 through ING-18: caption failures map to the spec messages and write nothing
+  - ING-30: player `videoDetails.videoId` mismatch fails with `Ingest failed`
+  - ING-32, ING-35, ING-36, ING-37: playability mapping matches the spec predicates
+- **Commit hash**: pending
+- **Remaining issues**: none for S3
+- **Exact next phase**: transcript-ingest S4

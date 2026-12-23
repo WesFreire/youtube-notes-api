@@ -1,4 +1,5 @@
 import type { CaptionTrack } from '../youtube/caption-client';
+import { NoTranscript } from '../youtube/caption-errors';
 
 export class LanguageNotFound extends Error {
   constructor(readonly language: string) {
@@ -13,7 +14,7 @@ export function selectTrack(
 ): CaptionTrack {
   const codes = tracks.map((track) => track.language_code);
   if (codes.length === 0 && language === undefined) {
-    throw new Error('NoTranscript');
+    throw new NoTranscript();
   }
 
   let code: string;

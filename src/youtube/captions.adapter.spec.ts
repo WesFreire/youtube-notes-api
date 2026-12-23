@@ -44,6 +44,18 @@ function xmlBody(): string {
   );
 }
 
+function clientForPlayer(player: object): YoutubeTranscriptPlusCaptionClient {
+  return new YoutubeTranscriptPlusCaptionClient({
+    videoFetch: async () => watchPage(),
+    playerFetch: async () =>
+      new Response(JSON.stringify(player), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    transcriptFetch: async () => new Response(xmlBody(), { status: 200 }),
+  });
+}
+
 describe('YoutubeTranscriptPlusCaptionClient', () => {
   it('ING-31 passes the parsed 11-character video id to list and fetch and does not use fetchTranscript as the selector', async () => {
     const fetchTranscript = jest.spyOn(
@@ -155,5 +167,81 @@ describe('YoutubeTranscriptPlusCaptionClient', () => {
     expect(generated.is_generated).toBe(true);
     expect(downloaded).toEqual([MANUAL_URL, GENERATED_URL]);
   });
-});
 
+  it('ING-32 treats LOGIN_REQUIRED with the exact age reason as age-restricted', async () => {
+    const client = clientForPlayer({
+      playabilityStatus: {
+        status: 'LOGIN_REQUIRED',
+        reason: 'This video may be inappropriate for some users.',
+      },
+    });
+    await expect(client.listTracks(VIDEO_ID)).rejects.toMatchObject({
+      name: 'AgeRestricted',
+    });
+  });
+
+  it('ING-35 treats LOGIN_REQUIRED with the bot reason as blocked', async () => {
+    const client = clientForPlayer({
+      playabilityStatus: {
+        status: 'LOGIN_REQUIRED',
+        reason: 'Sign in to confirm you’re not a bot',
+      },
+    });
+    await expect(client.listTracks(VIDEO_ID)).rejects.toMatchObject({
+      name: 'RequestBlocked',
+    });
+  });
+
+  it('ING-36 treats LOGIN_REQUIRED with any other reason as Ingest failed', async () => {
+    const client = clientForPlayer({
+      playabilityStatus: {
+        status: 'LOGIN_REQUIRED',
+        reason: 'Sign in to continue',
+      },
+    });
+    await expect(client.listTracks(VIDEO_ID)).rejects.toMatchObject({
+      name: 'IngestFailed',
+    });
+  });
+
+  it('ING-37 treats ERROR with This video is unavailable as unavailable', async () => {
+    const client = clientForPlayer({
+      playabilityStatus: {
+        status: 'ERROR',
+        reason: 'This video is unavailable',
+      },
+    });
+    await expect(client.listTracks(VIDEO_ID)).rejects.toMatchObject({
+      name: 'VideoUnavailable',
+    });
+  });
+
+  it('ING-30 fails when captured videoDetails.videoId differs from the parsed id', async () => {
+    const client = clientForPlayer(playerJson('aaaaaaaaaaa'));
+    await expect(client.listTracks(VIDEO_ID)).rejects.toMatchObject({
+      name: 'IngestFailed',
+    });
+  });
+
+  it('ING-15 treats HTTP 429 as blocked', async () => {
+    const client = new YoutubeTranscriptPlusCaptionClient({
+      videoFetch: async () => new Response('nope', { status: 429 }),
+      playerFetch: async () =>
+        new Response(JSON.stringify(playerJson()), { status: 200 }),
+      transcriptFetch: async () => new Response(xmlBody(), { status: 200 }),
+    });
+    await expect(client.listTracks(VIDEO_ID)).rejects.toMatchObject({
+      name: 'RequestBlocked',
+    });
+  });
+
+  it('ING-17 maps disabled captions from an OK player with no tracks', async () => {
+    const client = clientForPlayer({
+      playabilityStatus: { status: 'OK' },
+      videoDetails: { videoId: VIDEO_ID },
+    });
+    await expect(client.listTracks(VIDEO_ID)).rejects.toMatchObject({
+      name: 'TranscriptsDisabled',
+    });
+  });
+});

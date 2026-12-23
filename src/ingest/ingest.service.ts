@@ -5,6 +5,16 @@ import {
   type CaptionClient,
 } from '../youtube/caption-client';
 import {
+  AgeRestricted,
+  CaptionConnection,
+  CaptionTimeout,
+  IngestFailed,
+  NoTranscript,
+  RequestBlocked,
+  TranscriptsDisabled,
+  VideoUnavailable,
+} from '../youtube/caption-errors';
+import {
   METADATA_CLIENT,
   type MetadataClient,
 } from '../youtube/metadata-client';
@@ -59,12 +69,13 @@ export class IngestService {
         track.language_code,
         track.is_generated,
       );
+      if (fetched.snippets.length === 0) {
+        return failure(`No transcript available for video ${videoId}`);
+      }
       const meta = await this.metadata.fetch(videoId);
       const warnings: string[] = [];
       if (fetched.is_generated) {
-        warnings.push(
-          `Warning: captions for ${videoId} are auto-generated`,
-        );
+        warnings.push(`Warning: captions for ${videoId} are auto-generated`);
       }
       const title = meta?.title ?? videoId;
       const channel = meta?.channel ?? videoId;
@@ -94,14 +105,43 @@ export class IngestService {
         error_message: null,
       };
     } catch (error) {
-      if (error instanceof LanguageNotFound) {
-        return failure(
-          `No transcript available for language ${error.language} on video ${videoId}`,
-        );
-      }
-      throw error;
+      return failure(captionErrorMessage(error, videoId, effectiveLanguage));
     }
   }
+}
+
+function captionErrorMessage(
+  error: unknown,
+  videoId: string,
+  language: string | undefined,
+): string {
+  if (error instanceof LanguageNotFound) {
+    return `No transcript available for language ${error.language} on video ${videoId}`;
+  }
+  if (error instanceof NoTranscript) {
+    return `No transcript available for video ${videoId}`;
+  }
+  if (error instanceof RequestBlocked) {
+    return 'YouTube blocked the transcript request from this network';
+  }
+  if (error instanceof VideoUnavailable) {
+    return `Video ${videoId} is unavailable`;
+  }
+  if (error instanceof TranscriptsDisabled) {
+    return `Transcripts are disabled for video ${videoId}`;
+  }
+  if (error instanceof AgeRestricted) {
+    return `Video ${videoId} is age-restricted and transcripts cannot be fetched`;
+  }
+  if (
+    error instanceof IngestFailed ||
+    error instanceof CaptionTimeout ||
+    error instanceof CaptionConnection
+  ) {
+    return 'Ingest failed';
+  }
+  void language;
+  return 'Ingest failed';
 }
 
 function failure(message: string): IngestResult {

@@ -132,10 +132,10 @@ Each test name starts with its requirement ID.
 ## Handoff
 
 - **Feature**: transcript-ingest
-- **Phase / Slice**: S2 complete
-- **Completed**: platform; transcript-ingest S1 and S2
+- **Phase / Slice**: S3 complete
+- **Completed**: platform; transcript-ingest S1, S2, and S3
 - **In-progress**: none
-- **Next step**: transcript-ingest S3
+- **Next step**: transcript-ingest S4
 - **Blockers**: none
 - **Uncommitted files**: none after S1 commit
 - **Branch**: main

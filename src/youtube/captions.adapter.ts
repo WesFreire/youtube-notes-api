@@ -1,12 +1,32 @@
-import { YoutubeTranscript } from 'youtube-transcript-plus';
+import {
+  YoutubeTranscript,
+  YoutubeTranscriptDisabledError,
+  YoutubeTranscriptNotAvailableError,
+  YoutubeTranscriptNotAvailableLanguageError,
+  YoutubeTranscriptTooManyRequestError,
+  YoutubeTranscriptVideoUnavailableError,
+} from 'youtube-transcript-plus';
 import type {
   CaptionClient,
   CaptionTrack,
   FetchedCaptions,
   Snippet,
 } from './caption-client';
+import {
+  AgeRestricted,
+  CaptionConnection,
+  CaptionTimeout,
+  IngestFailed,
+  NoTranscript,
+  RequestBlocked,
+  TranscriptsDisabled,
+  VideoUnavailable,
+} from './caption-errors';
 
 const CAPTION_TIMEOUT_MS = 30_000;
+const AGE_REASON = 'This video may be inappropriate for some users.';
+const BOT_REASON = 'Sign in to confirm you’re not a bot';
+const UNAVAILABLE_REASON = 'This video is unavailable';
 
 export type CaptionFetch = (params: {
   url: string;
@@ -90,8 +110,7 @@ function parseTimedText(xml: string): Snippet[] {
     snippets.push({
       text: decodeXmlEntities(match[3] ?? ''),
       start: Number.parseFloat(match[1] ?? '0'),
-      duration:
-        match[2] === undefined ? 0 : Number.parseFloat(match[2]),
+      duration: match[2] === undefined ? 0 : Number.parseFloat(match[2]),
     });
   }
   return snippets;
@@ -110,6 +129,72 @@ async function defaultFetch(params: {
     headers: params.headers,
     signal: params.signal ?? AbortSignal.timeout(CAPTION_TIMEOUT_MS),
   });
+}
+
+function mapPlayability(playerJson: PlayerJson | undefined): void {
+  const status = playerJson?.playabilityStatus?.status;
+  const reason = playerJson?.playabilityStatus?.reason;
+  if (status === 'LOGIN_REQUIRED' && reason === AGE_REASON) {
+    throw new AgeRestricted();
+  }
+  if (status === 'LOGIN_REQUIRED' && reason === BOT_REASON) {
+    throw new RequestBlocked();
+  }
+  if (status === 'ERROR' && reason === UNAVAILABLE_REASON) {
+    throw new VideoUnavailable();
+  }
+  if (status === 'LOGIN_REQUIRED') {
+    throw new IngestFailed();
+  }
+}
+
+function mapLibraryError(error: unknown, blocked: boolean): never {
+  if (blocked) {
+    throw new RequestBlocked();
+  }
+  if (error instanceof YoutubeTranscriptTooManyRequestError) {
+    throw new RequestBlocked();
+  }
+  if (error instanceof YoutubeTranscriptVideoUnavailableError) {
+    throw new VideoUnavailable();
+  }
+  if (error instanceof YoutubeTranscriptDisabledError) {
+    throw new TranscriptsDisabled();
+  }
+  if (error instanceof YoutubeTranscriptNotAvailableLanguageError) {
+    throw new NoTranscript();
+  }
+  if (error instanceof YoutubeTranscriptNotAvailableError) {
+    throw new NoTranscript();
+  }
+  if (error instanceof AgeRestricted) {
+    throw error;
+  }
+  if (error instanceof RequestBlocked) {
+    throw error;
+  }
+  if (error instanceof VideoUnavailable) {
+    throw error;
+  }
+  if (error instanceof TranscriptsDisabled) {
+    throw error;
+  }
+  if (error instanceof IngestFailed) {
+    throw error;
+  }
+  if (error instanceof NoTranscript) {
+    throw error;
+  }
+  if (error instanceof Error && error.name === 'TimeoutError') {
+    throw new CaptionTimeout();
+  }
+  if (error instanceof Error && error.name === 'AbortError') {
+    throw new CaptionTimeout();
+  }
+  if (error instanceof Error && error.name === 'CaptionConnection') {
+    throw new CaptionConnection();
+  }
+  throw new IngestFailed();
 }
 
 export class YoutubeTranscriptPlusCaptionClient implements CaptionClient {
@@ -133,54 +218,94 @@ export class YoutubeTranscriptPlusCaptionClient implements CaptionClient {
   ): Promise<FetchedCaptions> {
     const capture =
       this.captures.get(videoId) ?? (await this.capturePlayer(videoId));
+    this.assertVideoId(videoId, capture.playerJson);
     const selected = capture.tracks.find(
       (track) =>
         track.languageCode === languageCode &&
         (track.kind === 'asr') === isGenerated,
     );
     if (selected === undefined) {
-      throw new Error('Ingest failed');
+      throw new NoTranscript();
     }
 
     const rawUrl = selected.baseUrl ?? selected.url;
     if (rawUrl === undefined) {
-      throw new Error('Ingest failed');
+      throw new IngestFailed();
     }
     const transcriptUrl = rawUrl.replace(/&fmt=[^&]+/, '');
     const transcriptFetch = this.deps.transcriptFetch ?? defaultFetch;
-    const response = await transcriptFetch({
-      url: transcriptUrl,
-      signal: AbortSignal.timeout(CAPTION_TIMEOUT_MS),
-    });
-    const xml = await response.text();
-    return {
-      video_id: videoId,
-      language: trackLanguage(selected),
-      language_code: languageCode,
-      is_generated: isGenerated,
-      snippets: parseTimedText(xml),
-    };
+    try {
+      const response = await transcriptFetch({
+        url: transcriptUrl,
+        signal: AbortSignal.timeout(CAPTION_TIMEOUT_MS),
+      });
+      if (response.status === 429) {
+        throw new RequestBlocked();
+      }
+      if (!response.ok) {
+        throw new NoTranscript();
+      }
+      const xml = await response.text();
+      return {
+        video_id: videoId,
+        language: trackLanguage(selected),
+        language_code: languageCode,
+        is_generated: isGenerated,
+        snippets: parseTimedText(xml),
+      };
+    } catch (error) {
+      mapLibraryError(error, error instanceof RequestBlocked);
+    }
   }
 
   private async capturePlayer(videoId: string): Promise<Capture> {
     let captured: PlayerJson | undefined;
+    let blocked = false;
     const playerFetch = this.deps.playerFetch ?? defaultFetch;
     const videoFetch = this.deps.videoFetch ?? defaultFetch;
 
     const transcript = new YoutubeTranscript({
-      videoFetch,
+      videoFetch: async (params) => {
+        const response = await videoFetch(params);
+        if (response.status === 429) {
+          blocked = true;
+        }
+        return response;
+      },
       playerFetch: async (params) => {
         const response = await playerFetch(params);
+        if (response.status === 429) {
+          blocked = true;
+        }
         const clone = response.clone();
-        captured = (await clone.json()) as PlayerJson;
+        try {
+          captured = (await clone.json()) as PlayerJson;
+        } catch {
+          captured = undefined;
+        }
         return response;
       },
     });
 
-    await transcript.listLanguages(videoId);
+    try {
+      await transcript.listLanguages(videoId);
+    } catch (error) {
+      if (blocked) {
+        throw new RequestBlocked();
+      }
+      mapPlayability(captured);
+      this.assertVideoId(videoId, captured);
+      mapLibraryError(error, blocked);
+    }
+
+    if (blocked) {
+      throw new RequestBlocked();
+    }
+    mapPlayability(captured);
+    this.assertVideoId(videoId, captured);
 
     if (captured === undefined) {
-      throw new Error('Ingest failed');
+      throw new IngestFailed();
     }
 
     const capture: Capture = {
@@ -189,5 +314,12 @@ export class YoutubeTranscriptPlusCaptionClient implements CaptionClient {
     };
     this.captures.set(videoId, capture);
     return capture;
+  }
+
+  private assertVideoId(videoId: string, playerJson: PlayerJson | undefined): void {
+    const capturedId = playerJson?.videoDetails?.videoId;
+    if (capturedId !== undefined && capturedId !== videoId) {
+      throw new IngestFailed();
+    }
   }
 }
