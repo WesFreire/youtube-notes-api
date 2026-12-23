@@ -11,7 +11,7 @@
   Where: `src/recall/`
 - [x] **S2** Coverage, ordering, language, batching - RECALL-06, RECALL-07, RECALL-15, RECALL-17, RECALL-18
 - [x] **S3** Retry, missing or invalid pack, files unchanged, batch failure, failed write, provider errors - RECALL-09, RECALL-10, RECALL-11, RECALL-12, RECALL-16, RECALL-20, RECALL-22, RECALL-25
-- [ ] **S4** Cache hit, model miss, PDF invalidation, model and key checks, refresh regenerate - RECALL-13, RECALL-14, RECALL-21, RECALL-23, RECALL-24, RECALL-26
+- [x] **S4** Cache hit, model miss, PDF invalidation, model and key checks, refresh regenerate - RECALL-13, RECALL-14, RECALL-21, RECALL-23, RECALL-24, RECALL-26
 
 ## Handoff
 

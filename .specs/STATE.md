@@ -132,10 +132,10 @@ Each test name starts with its requirement ID.
 ## Handoff
 
 - **Feature**: recall
-- **Phase / Slice**: S3 complete
-- **Completed**: platform; transcript-ingest; study-notes; recall S1; recall S2; recall S3
+- **Phase / Slice**: S4 complete, feature gate pending
+- **Completed**: platform; transcript-ingest; study-notes; recall S1–S4
 - **In-progress**: none
-- **Next step**: recall S4
+- **Next step**: recall feature acceptance gate
 - **Blockers**: none
-- **Uncommitted files**: none after S3 commit
+- **Uncommitted files**: none after S4 commit
 - **Branch**: main

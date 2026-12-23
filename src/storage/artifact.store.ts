@@ -230,15 +230,20 @@ export class ArtifactStore {
     await writeFile(join(this.videoDir(videoId), 'notes.md'), markdown);
   }
 
+  async rewriteRecallMarkdown(videoId: string, markdown: string): Promise<void> {
+    await writeFile(join(this.videoDir(videoId), 'recall.md'), markdown);
+  }
+
   async publishRecall(
     videoId: string,
     pack: unknown,
     markdown: string,
     packBytes: Buffer,
-  ): Promise<void> {
+  ): Promise<{ removedPdf: boolean }> {
     const directory = this.videoDir(videoId);
     const packPath = join(directory, 'study_pack.json');
     const recallPath = join(directory, 'recall.md');
+    const pdfPath = join(directory, 'study.pdf');
     const current = await readFile(packPath);
     if (!current.equals(packBytes)) {
       throw new Error('Recall generation failed');
@@ -247,6 +252,7 @@ export class ArtifactStore {
     const previousRecall = existsSync(recallPath)
       ? await readFile(recallPath)
       : null;
+    const previousPdf = existsSync(pdfPath) ? await readFile(pdfPath) : null;
     const tmpPack = join(directory, `.tmp-recall-pack-${process.pid}.json`);
     const tmpRecall = join(directory, `.tmp-recall-${process.pid}.md`);
     try {
@@ -254,6 +260,9 @@ export class ArtifactStore {
       await this.fsOps.writeFile(tmpRecall, markdown);
       await rename(tmpPack, packPath);
       await rename(tmpRecall, recallPath);
+      if (previousPdf !== null) {
+        await rm(pdfPath, { force: true });
+      }
     } catch (error) {
       await rm(tmpPack, { force: true });
       await rm(tmpRecall, { force: true });
@@ -263,7 +272,11 @@ export class ArtifactStore {
       } else {
         await rm(recallPath, { force: true });
       }
+      if (previousPdf !== null) {
+        await this.fsOps.writeFile(pdfPath, previousPdf);
+      }
       throw error;
     }
+    return { removedPdf: previousPdf !== null };
   }
 }

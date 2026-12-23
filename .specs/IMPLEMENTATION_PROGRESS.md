@@ -248,3 +248,31 @@
 - **Commit hash**: `0d35f8e00a73c40db55e363b578cf55fd0ee4a83`
 - **Remaining issues**: cache hit, model miss, PDF invalidation, model and key checks, and refresh remain S4. Missing-pack `<url>` uses metadata `source_url` when the pack is absent, because `run(videoId, refresh)` has no URL argument.
 - **Exact next phase**: recall S4
+
+## recall S4
+
+- **Feature / phase**: recall S4
+- **Tasks completed**: Cache hit, model miss, PDF invalidation, model and key checks, refresh regenerate. Requirements RECALL-13, RECALL-14, RECALL-21, RECALL-23, RECALL-24, RECALL-26.
+- **Files changed**:
+  - `src/recall/recall.service.ts`, `src/recall/recall.s4.spec.ts`
+  - `src/storage/artifact.store.ts`
+  - `.specs/features/recall/tasks.md`
+  - `.specs/STATE.md`
+  - `.specs/IMPLEMENTATION_PROGRESS.md`
+- **Tests executed**:
+  - `npm test -- src/recall --verbose`: 35 passed
+  - `npm test`: 171 passed
+- **Validators**:
+  - `npx tsc --noEmit`: pass
+  - `npm run lint`: pass
+  - `npm run build`: pass
+- **Acceptance criteria**:
+  - RECALL-13: matching non-empty lists reuse the pack, rewrite missing `recall.md`, and make no model request
+  - RECALL-14: replacing items removes `study.pdf` and records the export warning with stored `source_url`
+  - RECALL-21: missing or different `recall_model`, or one empty list, regenerates
+  - RECALL-23: unset model fails before a cache hit or model request
+  - RECALL-24: cache miss requires the key; cache hit skips the key check
+  - RECALL-26: refresh regenerates even when cache keys match
+- **Commit hash**: pending
+- **Remaining issues**: recall feature acceptance gate
+- **Exact next phase**: recall feature acceptance gate

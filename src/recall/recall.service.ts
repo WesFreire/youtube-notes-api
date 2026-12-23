@@ -34,11 +34,16 @@ export class RecallService {
   ) {}
 
   async run(videoId: string, refresh: boolean): Promise<RecallResult> {
-    void refresh;
-    return this.store.withLock(videoId, () => this.runUnlocked(videoId));
+    return this.store.withLock(videoId, () => this.runUnlocked(videoId, refresh));
   }
 
-  private async runUnlocked(videoId: string): Promise<RecallResult> {
+  private async runUnlocked(
+    videoId: string,
+    refresh: boolean,
+  ): Promise<RecallResult> {
+    if (!isPresent(this.config.model)) {
+      return fail('Set YOUTUBE_NOTES_MODEL to the model name');
+    }
     const directory = this.store.videoDir(videoId);
     const packPath = join(directory, 'study_pack.json');
     if (!existsSync(packPath)) {
@@ -62,6 +67,23 @@ export class RecallService {
       );
     }
 
+    const cacheHit =
+      !refresh &&
+      pack.flashcards.length > 0 &&
+      pack.quizzes.length > 0 &&
+      pack.recall_model === this.config.model;
+    if (cacheHit) {
+      if (!existsSync(join(directory, 'recall.md'))) {
+        await this.store.rewriteRecallMarkdown(videoId, renderRecall(pack));
+      }
+      return { ok: true, warnings: [], error_message: null };
+    }
+    if (!isPresent(this.config.apiKey)) {
+      return fail(
+        'Set OPENAI_API_KEY (any value for local servers such as Ollama)',
+      );
+    }
+
     try {
       const flashcards: StudyPack['flashcards'] = [];
       const quizzes: StudyPack['quizzes'] = [];
@@ -79,13 +101,19 @@ export class RecallService {
         quizzes,
         recall_model: this.config.model,
       };
-      await this.store.publishRecall(
+      const published = await this.store.publishRecall(
         videoId,
         next,
         renderRecall(next),
         packBytes,
       );
-      return { ok: true, warnings: [], error_message: null };
+      const warnings: string[] = [];
+      if (published.removedPdf) {
+        warnings.push(
+          `Warning: removed PDF for ${videoId}; run youtube-notes export ${pack.source_url} to regenerate`,
+        );
+      }
+      return { ok: true, warnings, error_message: null };
     } catch (error) {
       if (error instanceof InvalidRecallItems) {
         return fail(
@@ -153,6 +181,10 @@ export class RecallService {
     }
     return `https://www.youtube.com/watch?v=${videoId}`;
   }
+}
+
+function isPresent(value: string | undefined): boolean {
+  return value !== undefined && value.trim().length > 0;
 }
 
 function fail(message: string): RecallResult {
