@@ -245,6 +245,6 @@
   - RECALL-20: invalid pack or zero topics fails with the refresh message and makes no model request
   - RECALL-22: failed write restores previous pack and `recall.md`
   - RECALL-25: provider failures use the NOTE-19 CLI messages and write no new recall output
-- **Commit hash**: pending
+- **Commit hash**: `0d35f8e00a73c40db55e363b578cf55fd0ee4a83`
 - **Remaining issues**: cache hit, model miss, PDF invalidation, model and key checks, and refresh remain S4. Missing-pack `<url>` uses metadata `source_url` when the pack is absent, because `run(videoId, refresh)` has no URL argument.
 - **Exact next phase**: recall S4
