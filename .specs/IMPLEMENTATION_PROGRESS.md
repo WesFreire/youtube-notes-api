@@ -215,6 +215,6 @@
   - RECALL-15: topics batch by JSON length plus 2, consecutive in pack order, oversized topic alone, merged items
   - RECALL-17: request instructs pack `language_code`
   - RECALL-18: pack stores `recall_model` as the run model
-- **Commit hash**: pending
+- **Commit hash**: `0f99a9617fbca2c322c2efd3370429a8b929d56d`
 - **Remaining issues**: retry, fail-closed pack errors, and publish restore remain S3. Cache, model/key, PDF drop, and refresh remain S4.
 - **Exact next phase**: recall S3
