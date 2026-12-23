@@ -350,5 +350,5 @@
 - **Tasks completed**: GET notes, recall, PDF, Markdown repair, 409 while processing. Requirements JOB-09, JOB-10, JOB-11, JOB-14, JOB-23, JOB-33, JOB-39.
 - **Tests executed**: `npm test -- src/jobs src/videos test`: 42 passed; `npm test`: 219 passed
 - **Validators**: tsc, lint, build pass
-- **Commit hash**: pending
+- **Commit hash**: `cdd7c77fd6e819634a7d28832cfb50df39af7456`
 - **Exact next phase**: video-jobs S4
