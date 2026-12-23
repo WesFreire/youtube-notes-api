@@ -209,10 +209,27 @@ function mapLibraryError(error: unknown, blocked: boolean): never {
   if (error instanceof Error && error.name === 'AbortError') {
     throw new CaptionTimeout();
   }
-  if (error instanceof Error && error.name === 'CaptionConnection') {
+  if (isConnectionError(error)) {
     throw new CaptionConnection();
   }
   throw new IngestFailed();
+}
+
+function isConnectionError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  if (
+    error.name === 'CaptionConnection' ||
+    error.name === 'FetchError' ||
+    error.message.includes('fetch failed') ||
+    error.message.includes('ECONNREFUSED') ||
+    error.message.includes('ENOTFOUND') ||
+    error.message.includes('ECONNRESET')
+  ) {
+    return true;
+  }
+  return error.name === 'TypeError' && error.message.includes('fetch');
 }
 
 export class YoutubeTranscriptPlusCaptionClient implements CaptionClient {
@@ -312,6 +329,9 @@ export class YoutubeTranscriptPlusCaptionClient implements CaptionClient {
     } catch (error) {
       if (error instanceof Error && error.name === 'TimeoutError') {
         throw new CaptionTimeout();
+      }
+      if (isConnectionError(error)) {
+        throw new CaptionConnection();
       }
       if (blocked) {
         throw new RequestBlocked();
