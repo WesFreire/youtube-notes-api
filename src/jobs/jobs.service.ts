@@ -165,6 +165,113 @@ export class JobsService {
     }
   }
 
+  refresh(input: {
+    videoId: string;
+    stage?: string;
+    language?: string;
+  }): { status: 202; body: { job: JobView; video_id: string } } {
+    this.requireVideoId(input.videoId);
+    const stage = input.stage ?? 'all';
+    if (!['ingest', 'notes', 'recall', 'export', 'all'].includes(stage)) {
+      throw new BadRequestException({
+        error: {
+          code: 'validation_error',
+          message: 'Invalid refresh stage',
+          details: {},
+        },
+      });
+    }
+    const language =
+      typeof input.language === 'string' && input.language.trim().length > 0
+        ? input.language
+        : null;
+    const effective =
+      resolveEffectiveLanguage(language ?? undefined, this.config.language) ??
+      null;
+    this.reconcileVideo(input.videoId);
+    const existing = this.sqlite.db
+      .prepare('SELECT * FROM videos WHERE video_id = ?')
+      .get(input.videoId) as VideoRow | undefined;
+    if (existing === undefined && stage !== 'all') {
+      throw new NotFoundException({
+        error: { code: 'not_found', message: 'Video not found', details: {} },
+      });
+    }
+    if (stage !== 'all' && stage !== 'ingest') {
+      this.assertUpstream(input.videoId, stage);
+    }
+
+    this.sqlite.db.exec('BEGIN IMMEDIATE');
+    try {
+      const active = this.activeJob(input.videoId);
+      if (active !== null) {
+        this.sqlite.db.exec('COMMIT');
+        if (
+          active.refresh_stage === stage &&
+          (active.effective_language ?? null) === effective
+        ) {
+          return {
+            status: 202,
+            body: { job: toJobView(active), video_id: input.videoId },
+          };
+        }
+        throw new ConflictException({
+          error: {
+            code: 'conflict',
+            message: 'A different job for this video is already running',
+            details: {},
+          },
+        });
+      }
+      const now = new Date().toISOString();
+      const jobId = createJobId();
+      const sourceUrl =
+        existing?.source_url ??
+        `https://www.youtube.com/watch?v=${input.videoId}`;
+      this.sqlite.db
+        .prepare(
+          `INSERT INTO videos (
+            video_id, source_url, status, updated_at
+          ) VALUES (?, ?, 'processing', ?)
+          ON CONFLICT(video_id) DO UPDATE SET
+            status = 'processing',
+            updated_at = excluded.updated_at`,
+        )
+        .run(input.videoId, sourceUrl, now);
+      this.sqlite.db
+        .prepare(
+          `INSERT INTO jobs (
+            id, video_id, source_url, status, stage, completed_stages,
+            refresh, language, effective_language, refresh_stage,
+            error, warnings, created_at, updated_at
+          ) VALUES (?, ?, ?, 'queued', NULL, '[]', 1, ?, ?, ?, NULL, '[]', ?, ?)`,
+        )
+        .run(
+          jobId,
+          input.videoId,
+          sourceUrl,
+          language,
+          effective,
+          stage,
+          now,
+          now,
+        );
+      this.sqlite.db.exec('COMMIT');
+      const job = this.getJob(jobId);
+      if (job === null) {
+        throw new Error('job insert failed');
+      }
+      return { status: 202, body: { job, video_id: input.videoId } };
+    } catch (error) {
+      try {
+        this.sqlite.db.exec('ROLLBACK');
+      } catch {
+        // Transaction already closed.
+      }
+      throw error;
+    }
+  }
+
   getJob(id: string): JobView | null {
     const row = this.sqlite.db
       .prepare('SELECT * FROM jobs WHERE id = ?')
@@ -379,6 +486,31 @@ export class JobsService {
         details: {},
       },
     });
+  }
+
+  private assertUpstream(videoId: string, stage: string): void {
+    const dir = this.store.videoDir(videoId);
+    if (stage === 'notes' && !existsSync(join(dir, 'transcript.json'))) {
+      throw new UnprocessableEntityException({
+        error: {
+          code: 'missing_transcript',
+          message: `No transcript found for video ${videoId}; run youtube-notes ingest https://www.youtube.com/watch?v=${videoId} first`,
+          details: {},
+        },
+      });
+    }
+    if (
+      (stage === 'recall' || stage === 'export') &&
+      !existsSync(join(dir, 'study_pack.json'))
+    ) {
+      throw new UnprocessableEntityException({
+        error: {
+          code: 'missing_pack',
+          message: `No study notes found for video ${videoId}; run youtube-notes notes https://www.youtube.com/watch?v=${videoId} first`,
+          details: {},
+        },
+      });
+    }
   }
 
   private requireIdle(videoId: string): void {

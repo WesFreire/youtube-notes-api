@@ -352,3 +352,12 @@
 - **Validators**: tsc, lint, build pass
 - **Commit hash**: `cdd7c77fd6e819634a7d28832cfb50df39af7456`
 - **Exact next phase**: video-jobs S4
+
+## video-jobs S4
+
+- **Feature / phase**: video-jobs S4
+- **Tasks completed**: Refresh submit and stage refresh, failed job keeps artifacts, warnings, remaining contract paths. Requirements JOB-15, JOB-16, JOB-17, JOB-18, JOB-19, JOB-21, JOB-29, JOB-31, JOB-32.
+- **Tests executed**: `npm test -- src/jobs src/videos test`: 51 passed; `npm test`: 228 passed
+- **Validators**: tsc, lint, build pass
+- **Commit hash**: pending
+- **Exact next phase**: video-jobs S5

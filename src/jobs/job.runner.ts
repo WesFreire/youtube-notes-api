@@ -105,7 +105,13 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
           continue;
         }
         this.setStage(job.id, stage);
-        const refresh = job.refresh === 1;
+        const refresh =
+          job.refresh === 1 ||
+          job.refresh_stage === 'ingest' ||
+          job.refresh_stage === 'notes' ||
+          job.refresh_stage === 'recall' ||
+          job.refresh_stage === 'export' ||
+          job.refresh_stage === 'all';
         if (stage === 'ingest') {
           const result = await this.ingest.run(
             job.source_url,

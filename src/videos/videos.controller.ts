@@ -60,6 +60,21 @@ export class VideosController {
     return this.jobs.getVideo(videoId);
   }
 
+  @Post('videos/:videoId/refresh')
+  refresh(
+    @Param('videoId') videoId: string,
+    @Body() body: { stage?: string; language?: string },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = this.jobs.refresh({
+      videoId,
+      stage: body.stage,
+      language: body.language,
+    });
+    res.status(result.status);
+    return result.body;
+  }
+
   @Get('videos/:videoId/transcript')
   transcript(@Param('videoId') videoId: string) {
     return this.jobs.getTranscript(videoId);
