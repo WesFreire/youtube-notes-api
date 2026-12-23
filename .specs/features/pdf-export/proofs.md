@@ -1,6 +1,6 @@
 # pdf-export proofs
 
-**HEAD**: ac42964
+**HEAD**: 3c94cd3
 **Tree**: clean
 **Shell**: /bin/bash -o pipefail
 **Result**: 23 pass, 0 fail
@@ -36,19 +36,19 @@
 `Run export` - exit 0
 
 ```
-    ✓ PDF-05 keeps stored CJK punctuation in extractable text (34 ms)
 
-PASS src/export/export.s4.spec.ts
-  ExportService S4
-    ✓ PDF-14 keeps a readable PDF when the title contains CJK (783 ms)
-    ✓ PDF-14 keeps a readable PDF when the title contains Hangul (44 ms)
-    ✓ PDF-14 keeps a readable PDF when the title contains kana (37 ms)
-    ✓ PDF-14 keeps a readable PDF when the title contains emoji (30 ms)
-    ✓ PDF-15 succeeds when Markdown files are missing (24 ms)
+PASS src/export/export.service.spec.ts
+  ExportService S1
+    ✓ PDF-01 reads study_pack.json when the run is not a cache hit (1461 ms)
+    ✓ PDF-02 writes DATA_DIR/<video_id>/study.pdf (74 ms)
+    ✓ PDF-03 writes an A4 PDF (68 ms)
+    ✓ PDF-04 writes a readable PDF whose text includes the pack title (58 ms)
+    ✓ PDF-05 includes stored pack fields in extractable text (54 ms)
+    ✓ PDF-05 keeps stored CJK punctuation in extractable text (64 ms)
 
 Test Suites: 4 passed, 4 total
 Tests:       23 passed, 23 total
 Snapshots:   0 total
-Time:        2.169 s, estimated 5 s
+Time:        4.667 s
 Ran all test suites matching /src\/export/i.
 ```

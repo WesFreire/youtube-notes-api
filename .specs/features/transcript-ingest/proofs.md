@@ -1,6 +1,6 @@
 # transcript-ingest proofs
 
-**HEAD**: 11d19c3
+**HEAD**: 3c94cd3
 **Tree**: clean
 **Shell**: /bin/bash -o pipefail
 **Result**: 43 pass, 0 fail
@@ -56,20 +56,20 @@
 `Run ingest` - exit 0
 
 ```
-  IngestService S2
-    ✓ ING-06 stores the English track when effective language is unset (1 ms)
-    ✓ ING-07 stores the track whose language_code equals the set effective language (1 ms)
-    ✓ ING-09 stores title and channel from oEmbed
-    ✓ ING-11 stores the manual track when both manual and generated exist (1 ms)
-    ✓ ING-19 stores the video id as title and channel and records the metadata warning (1 ms)
-    ✓ ING-20 records the auto-generated warning when is_generated is true
-    ✓ ING-23 fails with the language miss message and writes nothing (4 ms)
-    ✓ ING-33 uses YOUTUBE_NOTES_LANGUAGE when the call language is unset (1 ms)
+
+PASS src/ingest/select-track.spec.ts
+  selectTrack
+    ✓ ING-06 selects en when effective language is unset and en is present
+    ✓ ING-06 selects the first en-* code when en is absent
+    ✓ ING-06 selects the first listed track when no English track exists
+    ✓ ING-07 selects a track whose language_code equals the set effective language
+    ✓ ING-11 stores the manual track when both manual and generated exist for the selected language
+    ✓ ING-23 throws LanguageNotFound when the set language has no matching track (1 ms)
 
 Test Suites: 10 passed, 10 total
 Tests:       66 passed, 66 total
 Snapshots:   0 total
-Time:        1.923 s, estimated 2 s
+Time:        0.944 s, estimated 1 s
 Ran all test suites matching /src\/youtube|src\/ingest|src\/storage/i.
 ```
 
@@ -82,12 +82,12 @@ Ran all test suites matching /src\/youtube|src\/ingest|src\/storage/i.
 npm warn Unknown env config "devdir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
 PASS test/live.e2e-spec.ts
   live ingest
-    ✓ ING-05 live ingest snippets include start and duration (1176 ms)
+    ✓ ING-05 live ingest snippets include start and duration (1621 ms)
 
 Test Suites: 1 passed, 1 total
 Tests:       1 passed, 1 total
 Snapshots:   0 total
-Time:        1.797 s, estimated 3 s
+Time:        2.357 s
 Ran all test suites matching /test\/live.e2e-spec.ts/i.
 ```
 

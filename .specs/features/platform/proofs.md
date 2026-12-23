@@ -1,6 +1,6 @@
 # platform proofs
 
-**HEAD**: 32faa07
+**HEAD**: 3c94cd3
 **Tree**: clean
 **Shell**: /bin/bash -o pipefail
 **Result**: 16 pass, 0 fail
@@ -29,19 +29,19 @@
 `Run platform` - exit 0
 
 ```
-    ✓ PLAT-01 listens on PORT when configuration is valid (231 ms)
-    ✓ PLAT-01 listens on default port 3000 when PORT is unset (213 ms)
-    ✓ PLAT-04 refuses to listen and exits non-zero when PORT is invalid (122 ms)
-    ✓ PLAT-04 refuses to listen and exits non-zero when JOB_CONCURRENCY is invalid (122 ms)
-    ✓ PLAT-04 refuses to listen and exits non-zero when LOG_LEVEL is invalid (124 ms)
-    ✓ PLAT-04 refuses to listen and exits non-zero when DATA_DIR cannot be created (128 ms)
-    ✓ PLAT-04 creates a missing DATA_DIR including parents and then listens (160 ms)
-    ✓ PLAT-11 fills PORT from .env when the process value is unset (213 ms)
-    ✓ PLAT-12 listens when YOUTUBE_NOTES_MODEL and OPENAI_API_KEY are unset (160 ms)
+    ✓ JOB-15 regenerates notes and drops recall and PDF (2428 ms)
+    ✓ JOB-16 keeps previous artifacts when a refresh job fails (521 ms)
+    ✓ JOB-17 marks the job failed with the CLI error message (65 ms)
+    ✓ JOB-18 records the auto-generated captions warning (147 ms)
+    ✓ JOB-19 implements the contract list, transcript, markdown, and refresh paths (177 ms)
+    ✓ JOB-21 accepts refresh true and reruns ingest through export (272 ms)
+    ✓ JOB-29 leaves the video incomplete after a notes refresh (179 ms)
+    ✓ JOB-31 returns the existing refresh job when stage and language match (2193 ms)
+    ✓ JOB-32 returns 409 when an in-flight refresh stage or language differs (2196 ms)
 
-Test Suites: 8 passed, 8 total
-Tests:       29 passed, 29 total
+Test Suites: 14 passed, 14 total
+Tests:       74 passed, 74 total
 Snapshots:   0 total
-Time:        5.155 s
+Time:        12.724 s, estimated 13 s
 Ran all test suites matching /src\/config|src\/health|src\/common|test/i.
 ```
