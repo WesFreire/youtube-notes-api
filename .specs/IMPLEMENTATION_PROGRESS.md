@@ -273,6 +273,6 @@
   - RECALL-23: unset model fails before a cache hit or model request
   - RECALL-24: cache miss requires the key; cache hit skips the key check
   - RECALL-26: refresh regenerates even when cache keys match
-- **Commit hash**: pending
+- **Commit hash**: `e5021fe2044832d8b1cea3b2e20d256a176ba5fe`
 - **Remaining issues**: recall feature acceptance gate
 - **Exact next phase**: recall feature acceptance gate
