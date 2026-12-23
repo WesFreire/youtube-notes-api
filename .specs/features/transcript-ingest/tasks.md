@@ -26,5 +26,5 @@ Proof: `python3 -c "from pathlib import Path; t=Path('.specs/features/transcript
 ## Handoff
 
 **Settled mid-build:** none
-**Dispatched:** none
+**Dispatched:** Verifier at ad0ca44 returned
 **Walked:** none

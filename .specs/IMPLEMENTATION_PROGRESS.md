@@ -133,6 +133,6 @@
   - ING-26: language-mismatch replace removes notes and records the warning
   - ING-28: set language mismatch replaces the stored transcript
   - ING-29: unset effective language cache-hits any valid stored language
-- **Commit hash**: pending
-- **Remaining issues**: feature proofs and verifier still required after S4 commit
-- **Exact next phase**: transcript-ingest feature gate, then study-notes S1
+- **Commit hash**: `41456e80264b112556f4875df06da2d9993c9138`
+- **Remaining issues**: none after verification fix `6383efd`
+- **Exact next phase**: study-notes S1
