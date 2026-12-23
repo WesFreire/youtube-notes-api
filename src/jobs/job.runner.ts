@@ -4,7 +4,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { APP_CONFIG, type AppConfig } from '../config/app-config';
 import { ExportService } from '../export/export.service';
@@ -13,7 +13,7 @@ import { NotesService } from '../notes/notes.service';
 import { RecallService } from '../recall/recall.service';
 import { ArtifactStore } from '../storage/artifact.store';
 import { SqliteIndex, type JobRow, type StageName } from '../storage/sqlite';
-import { SQLITE_INDEX } from './jobs.service';
+import { JobsService, SQLITE_INDEX } from './jobs.service';
 import { stageList } from './job-view';
 
 @Injectable()
@@ -30,12 +30,51 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
     private readonly recall: RecallService,
     private readonly exportService: ExportService,
     private readonly store: ArtifactStore,
+    private readonly jobs: JobsService,
   ) {}
 
   onModuleInit(): void {
+    this.recover();
     this.timer = setInterval(() => {
       void this.tick();
     }, 25);
+  }
+
+  recover(): void {
+    if (!this.sqlite.canOpen()) {
+      return;
+    }
+    this.cleanupTemps();
+    this.sqlite.db
+      .prepare(
+        `UPDATE jobs SET status = 'queued', updated_at = ? WHERE status = 'running'`,
+      )
+      .run(new Date().toISOString());
+    this.jobs.reconcileAll();
+  }
+
+  private cleanupTemps(): void {
+    if (!existsSync(this.config.dataDir)) {
+      return;
+    }
+    for (const name of readdirSync(this.config.dataDir)) {
+      if (name.startsWith('.tmp-') || name.startsWith('.bak-')) {
+        rmSync(join(this.config.dataDir, name), { recursive: true, force: true });
+      }
+      const dir = join(this.config.dataDir, name);
+      if (!existsSync(dir)) {
+        continue;
+      }
+      try {
+        for (const child of readdirSync(dir)) {
+          if (child.startsWith('.tmp-') || child.startsWith('.bak-')) {
+            rmSync(join(dir, child), { recursive: true, force: true });
+          }
+        }
+      } catch {
+        // Skip unreadable entries.
+      }
+    }
   }
 
   onModuleDestroy(): void {

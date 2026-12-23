@@ -26,11 +26,6 @@ import { JobsService, SQLITE_INDEX } from './jobs.service';
   controllers: [VideosController],
   providers: [
     {
-      provide: SQLITE_INDEX,
-      inject: [APP_CONFIG],
-      useFactory: (config: AppConfig) => new SqliteIndex(config.dataDir),
-    },
-    {
       provide: JobsService,
       inject: [SQLITE_INDEX, APP_CONFIG, ArtifactStore],
       useFactory: (
@@ -49,6 +44,7 @@ import { JobsService, SQLITE_INDEX } from './jobs.service';
         RecallService,
         ExportService,
         ArtifactStore,
+        JobsService,
       ],
       useFactory: (
         sqlite: SqliteIndex,
@@ -58,6 +54,7 @@ import { JobsService, SQLITE_INDEX } from './jobs.service';
         recall: RecallService,
         exportService: ExportService,
         store: ArtifactStore,
+        jobs: JobsService,
       ) =>
         new JobRunner(
           sqlite,
@@ -67,9 +64,10 @@ import { JobsService, SQLITE_INDEX } from './jobs.service';
           recall,
           exportService,
           store,
+          jobs,
         ),
     },
   ],
-  exports: [JobsService, SQLITE_INDEX],
+  exports: [JobsService],
 })
 export class JobsModule {}
