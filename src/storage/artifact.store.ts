@@ -229,4 +229,41 @@ export class ArtifactStore {
   async rewriteNotesMarkdown(videoId: string, markdown: string): Promise<void> {
     await writeFile(join(this.videoDir(videoId), 'notes.md'), markdown);
   }
+
+  async publishRecall(
+    videoId: string,
+    pack: unknown,
+    markdown: string,
+    packBytes: Buffer,
+  ): Promise<void> {
+    const directory = this.videoDir(videoId);
+    const packPath = join(directory, 'study_pack.json');
+    const recallPath = join(directory, 'recall.md');
+    const current = await readFile(packPath);
+    if (!current.equals(packBytes)) {
+      throw new Error('Recall generation failed');
+    }
+    const previousPack = current;
+    const previousRecall = existsSync(recallPath)
+      ? await readFile(recallPath)
+      : null;
+    const tmpPack = join(directory, `.tmp-recall-pack-${process.pid}.json`);
+    const tmpRecall = join(directory, `.tmp-recall-${process.pid}.md`);
+    try {
+      await this.fsOps.writeFile(tmpPack, `${JSON.stringify(pack, null, 2)}\n`);
+      await this.fsOps.writeFile(tmpRecall, markdown);
+      await rename(tmpPack, packPath);
+      await rename(tmpRecall, recallPath);
+    } catch (error) {
+      await rm(tmpPack, { force: true });
+      await rm(tmpRecall, { force: true });
+      await this.fsOps.writeFile(packPath, previousPack);
+      if (previousRecall !== null) {
+        await this.fsOps.writeFile(recallPath, previousRecall);
+      } else {
+        await rm(recallPath, { force: true });
+      }
+      throw error;
+    }
+  }
 }

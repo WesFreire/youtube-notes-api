@@ -218,3 +218,33 @@
 - **Commit hash**: `0f99a9617fbca2c322c2efd3370429a8b929d56d`
 - **Remaining issues**: retry, fail-closed pack errors, and publish restore remain S3. Cache, model/key, PDF drop, and refresh remain S4.
 - **Exact next phase**: recall S3
+
+## recall S3
+
+- **Feature / phase**: recall S3
+- **Tasks completed**: Retry, missing or invalid pack, files unchanged, batch failure, failed write, provider errors. Requirements RECALL-09, RECALL-10, RECALL-11, RECALL-12, RECALL-16, RECALL-20, RECALL-22, RECALL-25.
+- **Files changed**:
+  - `src/recall/recall.service.ts`, `src/recall/recall.s3.spec.ts`
+  - `src/storage/artifact.store.ts`
+  - `.specs/features/recall/tasks.md`
+  - `.specs/STATE.md`
+  - `.specs/IMPLEMENTATION_PROGRESS.md`
+- **Tests executed**:
+  - `npm test -- src/recall --verbose`: 26 passed
+  - `npm test`: 162 passed
+- **Validators**:
+  - `npx tsc --noEmit`: pass
+  - `npm run lint`: pass
+  - `npm run build`: pass
+- **Acceptance criteria**:
+  - RECALL-09: invalid reply retries once with the validation error
+  - RECALL-10: second invalid reply fails with `The model returned invalid recall items for video <video_id>` and writes no new recall output
+  - RECALL-11: missing pack fails with the CLI message and makes no model request
+  - RECALL-12: transcript, metadata, and notes Markdown stay byte-for-byte unchanged
+  - RECALL-16: a later invalid batch fails the run and writes nothing
+  - RECALL-20: invalid pack or zero topics fails with the refresh message and makes no model request
+  - RECALL-22: failed write restores previous pack and `recall.md`
+  - RECALL-25: provider failures use the NOTE-19 CLI messages and write no new recall output
+- **Commit hash**: pending
+- **Remaining issues**: cache hit, model miss, PDF invalidation, model and key checks, and refresh remain S4. Missing-pack `<url>` uses metadata `source_url` when the pack is absent, because `run(videoId, refresh)` has no URL argument.
+- **Exact next phase**: recall S4
