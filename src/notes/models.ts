@@ -37,13 +37,32 @@ export const flashcardSchema = z.object({
   start: z.number().gte(0),
 });
 
-export const quizItemSchema = z.object({
-  stem: nonBlank,
-  choices: z.array(nonBlank).min(3),
-  correct_index: z.number().int(),
-  explanation: nonBlank,
-  start: z.number().gte(0),
-});
+export const quizItemSchema = z
+  .object({
+    stem: nonBlank,
+    choices: z.array(nonBlank).min(3),
+    correct_index: z.number().int(),
+    explanation: nonBlank,
+    start: z.number().gte(0),
+  })
+  .superRefine((quiz, ctx) => {
+    const stripped = quiz.choices.map((choice) => choice.trim());
+    if (new Set(stripped).size !== stripped.length) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'choices must be unique',
+      });
+    }
+    if (
+      quiz.correct_index < 0 ||
+      quiz.correct_index >= quiz.choices.length
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'correct_index out of range',
+      });
+    }
+  });
 
 export const studyPackSchema = z.object({
   video_id: z.string(),

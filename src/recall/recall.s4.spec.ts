@@ -229,6 +229,36 @@ describe('RecallService S4', () => {
     expect(hitLlm.calls).toBe(0);
   });
 
+  it('RECALL-20 rejects a stored quiz whose correct_index is out of range', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'recall-20-index-'));
+    seed(
+      dataDir,
+      cachedPack({
+        quizzes: [
+          {
+            stem: 'Cached quiz?',
+            choices: ['A', 'B', 'C'],
+            correct_index: 99,
+            explanation: 'Yes.',
+            start: 1.36,
+          },
+        ],
+      }),
+    );
+    const llm = unusedLlm();
+    const result = await new RecallService(
+      llm,
+      new ArtifactStore(dataDir),
+      config(dataDir),
+    ).run(VIDEO_ID, false);
+    expect(result.ok).toBe(false);
+    expect(result.error_message).toBe(
+      `Study notes for video ${VIDEO_ID} are invalid; run youtube-notes notes ${WATCH_URL} --refresh`,
+    );
+    expect(llm.calls).toBe(0);
+    expect(existsSync(join(dataDir, VIDEO_ID, 'recall.md'))).toBe(false);
+  });
+
   it('RECALL-26 regenerates when refresh is true even if cache keys match', async () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'recall-26-'));
     seed(dataDir, cachedPack(), { 'recall.md': 'cached\n' });
