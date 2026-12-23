@@ -7,6 +7,7 @@ import { ConfigModule } from './config/config.module';
 import { HealthModule } from './health/health.module';
 import { IngestModule } from './ingest/ingest.module';
 import { NotesModule } from './notes/notes.module';
+import { ExportModule } from './export/export.module';
 import { RecallModule } from './recall/recall.module';
 
 @Module({})
@@ -23,6 +24,7 @@ export class AppModule {
         IngestModule,
         NotesModule,
         RecallModule,
+        ExportModule,
       ],
       providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
     };

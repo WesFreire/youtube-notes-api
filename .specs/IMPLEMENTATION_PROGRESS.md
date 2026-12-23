@@ -283,3 +283,12 @@
 - **Verifier**: FAIL then fix `f6c9703` (`fix(recall): reject stored quizzes with a bad correct_index`)
 - **Gate**: `validate_verification.py recall` exit 0
 - **Exact next phase**: pdf-export S1
+
+## pdf-export S1
+
+- **Feature / phase**: pdf-export S1
+- **Tasks completed**: Render A4 PDF from a complete pack. Requirements PDF-01, PDF-02, PDF-03, PDF-04, PDF-05.
+- **Tests executed**: `npm test -- src/export --verbose`: 5 passed; `npm test`: 177 passed
+- **Validators**: tsc, lint, build pass
+- **Commit hash**: pending
+- **Exact next phase**: pdf-export S2
