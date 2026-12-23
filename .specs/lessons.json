@@ -3,7 +3,7 @@
   "promote_threshold": 2,
   "window_days": 45,
   "quarantine_threshold": 2,
-  "next_id": 4,
+  "next_id": 5,
   "lessons": [
     {
       "id": "L-001",
@@ -58,6 +58,24 @@
       ],
       "created": "2026-12-23T21:26:48Z",
       "last_seen": "2026-12-23T21:26:48Z"
+    },
+    {
+      "id": "L-004",
+      "key": "weak_test::route cjk punctuation and fullwidth characters to a bundled font that contains those glyphs not only ideographs and kana",
+      "text": "Route CJK punctuation and fullwidth characters to a bundled font that contains those glyphs, not only ideographs and kana",
+      "signal": "weak_test",
+      "scope": "export",
+      "status": "candidate",
+      "features": [
+        "pdf-export"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "src/export/fonts.ts:10 (export)"
+      ],
+      "created": "2026-12-23T22:06:21Z",
+      "last_seen": "2026-12-23T22:06:21Z"
     }
   ]
 }

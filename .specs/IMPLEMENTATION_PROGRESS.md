@@ -318,3 +318,10 @@
 - **Tests executed**: `npm test -- src/export --verbose`: 22 passed
 - **Commit hash**: `45d9f48377cdd4925b192da9aed1e7e93444a7bb`
 - **Exact next phase**: pdf-export feature acceptance gate
+
+## pdf-export feature gate
+
+- **Proofs**: 23 pass, 0 fail at `1198035`, refreshed at `1b74e31`
+- **Verifier**: FAIL then fix `1198035` (`fix(pdf-export): keep stored CJK punctuation in the PDF`)
+- **Gate**: `validate_verification.py pdf-export` exit 0
+- **Exact next phase**: video-jobs S1

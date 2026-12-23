@@ -32,6 +32,12 @@ Seen once or not yet corroborated. Tracked, not trusted.
 - evidence: src/notes/models.ts:40 (recall)
 - last seen: 2026-12-23T21:26:48Z
 
+### L-004 - Route CJK punctuation and fullwidth characters to a bundled font that contains those glyphs, not only ideographs and kana
+- signal: `weak_test` · recurrence: 1 feature(s) · scope: `export` · harmful: 0
+- features: pdf-export
+- evidence: src/export/fonts.ts:10 (export)
+- last seen: 2026-12-23T22:06:21Z
+
 ## Quarantined (failed when applied - ignore)
 
 A confirmed lesson that recurred alongside failure. Kept for the maintainer to review.
