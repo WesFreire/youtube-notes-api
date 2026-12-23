@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { APP_CONFIG, type AppConfig } from '../config/app-config';
 import {
   CAPTION_CLIENT,
   type CaptionClient,
-  type CaptionTrack,
 } from '../youtube/caption-client';
 import {
   METADATA_CLIENT,
@@ -10,7 +10,9 @@ import {
 } from '../youtube/metadata-client';
 import { InvalidVideoUrl, parseVideoId } from '../youtube/urls';
 import { ArtifactStore } from '../storage/artifact.store';
+import { resolveEffectiveLanguage } from './effective-language';
 import type { MetadataDocument, TranscriptDocument } from './models';
+import { LanguageNotFound, selectTrack } from './select-track';
 
 export type IngestResult = {
   ok: boolean;
@@ -25,6 +27,7 @@ export class IngestService {
     @Inject(CAPTION_CLIENT) private readonly captions: CaptionClient,
     @Inject(METADATA_CLIENT) private readonly metadata: MetadataClient,
     private readonly store: ArtifactStore,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   async run(
@@ -43,52 +46,62 @@ export class IngestService {
       throw error;
     }
 
-    const tracks = await this.captions.listTracks(videoId);
-    const track = pickTrack(tracks, language);
-    const fetched = await this.captions.fetchTrack(
-      videoId,
-      track.language_code,
-      track.is_generated,
+    const effectiveLanguage = resolveEffectiveLanguage(
+      language,
+      this.config.language,
     );
-    const meta = await this.metadata.fetch(videoId);
-    const transcript: TranscriptDocument = {
-      video_id: videoId,
-      language: fetched.language,
-      language_code: fetched.language_code,
-      is_generated: fetched.is_generated,
-      snippets: fetched.snippets,
-    };
-    const metadata: MetadataDocument = {
-      video_id: videoId,
-      source_url: url,
-      title: meta?.title ?? videoId,
-      channel: meta?.channel ?? videoId,
-    };
-    const outputDir = await this.store.publish(transcript, metadata);
-    return {
-      ok: true,
-      output_dir: outputDir,
-      warnings: [],
-      error_message: null,
-    };
-  }
-}
 
-function pickTrack(
-  tracks: CaptionTrack[],
-  language: string | undefined,
-): CaptionTrack {
-  if (language !== undefined && language !== '') {
-    const match = tracks.find((track) => track.language_code === language);
-    if (match !== undefined) {
-      return match;
+    try {
+      const tracks = await this.captions.listTracks(videoId);
+      const track = selectTrack(tracks, effectiveLanguage);
+      const fetched = await this.captions.fetchTrack(
+        videoId,
+        track.language_code,
+        track.is_generated,
+      );
+      const meta = await this.metadata.fetch(videoId);
+      const warnings: string[] = [];
+      if (fetched.is_generated) {
+        warnings.push(
+          `Warning: captions for ${videoId} are auto-generated`,
+        );
+      }
+      const title = meta?.title ?? videoId;
+      const channel = meta?.channel ?? videoId;
+      if (meta === null) {
+        warnings.push(
+          `Warning: could not fetch video metadata for ${videoId}`,
+        );
+      }
+      const transcript: TranscriptDocument = {
+        video_id: videoId,
+        language: fetched.language,
+        language_code: fetched.language_code,
+        is_generated: fetched.is_generated,
+        snippets: fetched.snippets,
+      };
+      const metadata: MetadataDocument = {
+        video_id: videoId,
+        source_url: url,
+        title,
+        channel,
+      };
+      const outputDir = await this.store.publish(transcript, metadata);
+      return {
+        ok: true,
+        output_dir: outputDir,
+        warnings,
+        error_message: null,
+      };
+    } catch (error) {
+      if (error instanceof LanguageNotFound) {
+        return failure(
+          `No transcript available for language ${error.language} on video ${videoId}`,
+        );
+      }
+      throw error;
     }
   }
-  const first = tracks[0];
-  if (first === undefined) {
-    throw new Error('Ingest failed');
-  }
-  return first;
 }
 
 function failure(message: string): IngestResult {

@@ -131,4 +131,29 @@ describe('YoutubeTranscriptPlusCaptionClient', () => {
       { text: 'Hello & welcome', start: 3.04, duration: 2.2 },
     ]);
   });
+
+  it('ING-27 downloads the track whose language_code and is_generated match the selection', async () => {
+    const downloaded: string[] = [];
+    const client = new YoutubeTranscriptPlusCaptionClient({
+      videoFetch: async () => watchPage(),
+      playerFetch: async () =>
+        new Response(JSON.stringify(playerJson()), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      transcriptFetch: async ({ url }) => {
+        downloaded.push(url);
+        return new Response(xmlBody(), { status: 200 });
+      },
+    });
+
+    await client.listTracks(VIDEO_ID);
+    const manual = await client.fetchTrack(VIDEO_ID, 'en', false);
+    const generated = await client.fetchTrack(VIDEO_ID, 'en', true);
+
+    expect(manual.is_generated).toBe(false);
+    expect(generated.is_generated).toBe(true);
+    expect(downloaded).toEqual([MANUAL_URL, GENERATED_URL]);
+  });
 });
+

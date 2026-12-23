@@ -38,6 +38,40 @@
   - ING-10: metadata stores the submitted `source_url`
   - ING-31: adapter lists and fetches with the parsed 11-character id and does not call `fetchTranscript`
   - ING-34: `playerFetch` clones the Response, parses the clone, and leaves the original body unread
-- **Commit hash**: pending
+- **Commit hash**: `cd5536ad11749ef724870dcd1894d59f4aea5bda`
 - **Remaining issues**: S2 still owns effective language, track selection, selected-track fetch, language miss, generated warning, and oEmbed fallback. S1 picks a matching language track when `language` is set, otherwise the first listed track.
 - **Exact next phase**: transcript-ingest S2
+
+## transcript-ingest S2
+
+- **Feature / phase**: transcript-ingest S2
+- **Tasks completed**: Effective language, track selection, selected-track fetch, language miss, generated warning, oEmbed fallback. Requirements ING-06, ING-07, ING-09, ING-11, ING-19, ING-20, ING-23, ING-27, ING-33.
+- **Files changed**:
+  - `src/ingest/effective-language.ts`, `src/ingest/effective-language.spec.ts`
+  - `src/ingest/select-track.ts`, `src/ingest/select-track.spec.ts`
+  - `src/ingest/ingest.service.ts`, `src/ingest/ingest.service.spec.ts`, `src/ingest/ingest.module.ts`
+  - `src/youtube/captions.adapter.spec.ts`
+  - `src/youtube/metadata.adapter.ts`, `src/youtube/metadata.adapter.spec.ts`
+  - `.specs/features/transcript-ingest/tasks.md`
+  - `.specs/STATE.md`
+  - `.specs/IMPLEMENTATION_PROGRESS.md`
+- **Tests executed**:
+  - `npm test -- src/youtube src/ingest src/storage --verbose`: 41 passed
+  - `npm test`: 70 passed
+- **Validators**:
+  - `npx tsc --noEmit`: pass
+  - `npm run lint`: pass
+  - `npm run build`: pass
+- **Acceptance criteria**:
+  - ING-06: unset language selects `en`, else first `en-*`, else first listed track
+  - ING-07: set language selects exact `language_code`
+  - ING-09: oEmbed `title` and `author_name` stored as `title` and `channel`
+  - ING-11: manual track preferred over generated for the selected language
+  - ING-19: oEmbed failure stores video id as title and channel and records the metadata warning
+  - ING-20: generated captions record the auto-generated warning
+  - ING-23: missing set language fails with `No transcript available for language <code> on video <video_id>` and writes nothing
+  - ING-27: adapter downloads the track matching both `language_code` and `is_generated`
+  - ING-33: call language wins, else `YOUTUBE_NOTES_LANGUAGE`, else unset
+- **Commit hash**: pending
+- **Remaining issues**: none for S2
+- **Exact next phase**: transcript-ingest S3

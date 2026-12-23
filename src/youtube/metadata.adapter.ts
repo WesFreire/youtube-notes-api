@@ -8,10 +8,7 @@ export class OEmbedMetadataClient implements MetadataClient {
   ) {}
 
   async fetch(videoId: string): Promise<VideoMetadata | null> {
-    const url =
-      'https://www.youtube.com/oembed?url=' +
-      encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`) +
-      '&format=json';
+    const url = `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`;
     try {
       const response = await this.fetchImpl(url, {
         signal: AbortSignal.timeout(OEMBED_TIMEOUT_MS),

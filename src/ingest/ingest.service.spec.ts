@@ -42,12 +42,22 @@ function fakeMetadata(): MetadataClient {
   };
 }
 
-function makeService(dataDir: string): IngestService {
-  return new IngestService(
-    fakeCaptions(),
-    fakeMetadata(),
-    new ArtifactStore(dataDir),
-  );
+function makeService(
+  dataDir: string,
+  captions: CaptionClient = fakeCaptions(),
+  metadata: MetadataClient = fakeMetadata(),
+  language: string | undefined = undefined,
+): IngestService {
+  return new IngestService(captions, metadata, new ArtifactStore(dataDir), {
+    port: 3000,
+    dataDir,
+    model: undefined,
+    apiKey: undefined,
+    openaiBaseUrl: undefined,
+    language,
+    jobConcurrency: 1,
+    logLevel: 'info',
+  });
 }
 
 describe('IngestService S1', () => {
@@ -122,3 +132,173 @@ describe('IngestService S1', () => {
     },
   );
 });
+
+describe('IngestService S2', () => {
+  it('ING-06 stores the English track when effective language is unset', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'ing-06-'));
+    const captions: CaptionClient = {
+      listTracks: async () => [
+        { language: 'German', language_code: 'de-DE', is_generated: false },
+        { language: 'English', language_code: 'en', is_generated: false },
+      ],
+      fetchTrack: async (videoId, languageCode, isGenerated) => ({
+        video_id: videoId,
+        language: languageCode === 'en' ? 'English' : 'German',
+        language_code: languageCode,
+        is_generated: isGenerated,
+        snippets: [{ text: 'Hello', start: 0, duration: 1 }],
+      }),
+    };
+
+    await makeService(dataDir, captions).run(WATCH_URL, undefined, false);
+    const transcript = JSON.parse(
+      readFileSync(join(dataDir, VIDEO_ID, 'transcript.json'), 'utf8'),
+    ) as { language_code: string };
+    expect(transcript.language_code).toBe('en');
+  });
+
+  it('ING-07 stores the track whose language_code equals the set effective language', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'ing-07-'));
+    const captions: CaptionClient = {
+      listTracks: async () => [
+        { language: 'English', language_code: 'en', is_generated: false },
+        { language: 'German', language_code: 'de-DE', is_generated: false },
+      ],
+      fetchTrack: async (videoId, languageCode, isGenerated) => ({
+        video_id: videoId,
+        language: 'German',
+        language_code: languageCode,
+        is_generated: isGenerated,
+        snippets: [{ text: 'Hallo', start: 0, duration: 1 }],
+      }),
+    };
+
+    await makeService(dataDir, captions).run(WATCH_URL, 'de-DE', false);
+    const transcript = JSON.parse(
+      readFileSync(join(dataDir, VIDEO_ID, 'transcript.json'), 'utf8'),
+    ) as { language_code: string };
+    expect(transcript.language_code).toBe('de-DE');
+  });
+
+  it('ING-09 stores title and channel from oEmbed', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'ing-09-'));
+    await makeService(dataDir).run(WATCH_URL, undefined, false);
+    const metadata = JSON.parse(
+      readFileSync(join(dataDir, VIDEO_ID, 'metadata.json'), 'utf8'),
+    ) as { title: string; channel: string };
+    expect(metadata.title).toBe('Lecture 4: Dynamic Programming');
+    expect(metadata.channel).toBe('MIT OCW');
+  });
+
+  it('ING-11 stores the manual track when both manual and generated exist', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'ing-11-'));
+    const captions: CaptionClient = {
+      listTracks: async () => [
+        {
+          language: 'English (auto-generated)',
+          language_code: 'en',
+          is_generated: true,
+        },
+        { language: 'English', language_code: 'en', is_generated: false },
+      ],
+      fetchTrack: async (videoId, languageCode, isGenerated) => ({
+        video_id: videoId,
+        language: isGenerated ? 'English (auto-generated)' : 'English',
+        language_code: languageCode,
+        is_generated: isGenerated,
+        snippets: [{ text: 'Hello', start: 0, duration: 1 }],
+      }),
+    };
+
+    await makeService(dataDir, captions).run(WATCH_URL, undefined, false);
+    const transcript = JSON.parse(
+      readFileSync(join(dataDir, VIDEO_ID, 'transcript.json'), 'utf8'),
+    ) as { is_generated: boolean; language: string };
+    expect(transcript.is_generated).toBe(false);
+    expect(transcript.language).toBe('English');
+  });
+
+  it('ING-19 stores the video id as title and channel and records the metadata warning', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'ing-19-'));
+    const result = await makeService(dataDir, fakeCaptions(), {
+      fetch: async () => null,
+    }).run(WATCH_URL, undefined, false);
+
+    const metadata = JSON.parse(
+      readFileSync(join(dataDir, VIDEO_ID, 'metadata.json'), 'utf8'),
+    ) as { title: string; channel: string };
+    expect(result.ok).toBe(true);
+    expect(metadata.title).toBe(VIDEO_ID);
+    expect(metadata.channel).toBe(VIDEO_ID);
+    expect(result.warnings).toContain(
+      `Warning: could not fetch video metadata for ${VIDEO_ID}`,
+    );
+  });
+
+  it('ING-20 records the auto-generated warning when is_generated is true', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'ing-20-'));
+    const captions: CaptionClient = {
+      listTracks: async () => [
+        {
+          language: 'English (auto-generated)',
+          language_code: 'en',
+          is_generated: true,
+        },
+      ],
+      fetchTrack: async (videoId, languageCode, isGenerated) => ({
+        video_id: videoId,
+        language: 'English (auto-generated)',
+        language_code: languageCode,
+        is_generated: isGenerated,
+        snippets: [{ text: 'Hello', start: 0, duration: 1 }],
+      }),
+    };
+
+    const result = await makeService(dataDir, captions).run(
+      WATCH_URL,
+      undefined,
+      false,
+    );
+    expect(result.warnings).toContain(
+      `Warning: captions for ${VIDEO_ID} are auto-generated`,
+    );
+  });
+
+  it('ING-23 fails with the language miss message and writes nothing', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'ing-23-'));
+    const result = await makeService(dataDir).run(WATCH_URL, 'zz', false);
+    expect(result.ok).toBe(false);
+    expect(result.error_message).toBe(
+      `No transcript available for language zz on video ${VIDEO_ID}`,
+    );
+    expect(() => readdirSync(join(dataDir, VIDEO_ID))).toThrow();
+  });
+
+  it('ING-33 uses YOUTUBE_NOTES_LANGUAGE when the call language is unset', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'ing-33-'));
+    const captions: CaptionClient = {
+      listTracks: async () => [
+        { language: 'English', language_code: 'en', is_generated: false },
+        { language: 'Japanese', language_code: 'ja', is_generated: false },
+      ],
+      fetchTrack: async (videoId, languageCode, isGenerated) => ({
+        video_id: videoId,
+        language: 'Japanese',
+        language_code: languageCode,
+        is_generated: isGenerated,
+        snippets: [{ text: 'こんにちは', start: 0, duration: 1 }],
+      }),
+    };
+
+    await makeService(dataDir, captions, fakeMetadata(), 'ja').run(
+      WATCH_URL,
+      undefined,
+      false,
+    );
+    const transcript = JSON.parse(
+      readFileSync(join(dataDir, VIDEO_ID, 'transcript.json'), 'utf8'),
+    ) as { language_code: string };
+    expect(transcript.language_code).toBe('ja');
+  });
+});
+
