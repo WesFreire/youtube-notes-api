@@ -212,9 +212,10 @@ describe('video jobs S2', () => {
     const listed = await request(app.getHttpServer()).get('/v1/videos?limit=20&offset=0');
     expect(listed.status).toBe(200);
     expect(listed.body.total).toBeGreaterThanOrEqual(2);
-    expect(listed.body.items[0].updated_at >= listed.body.items[1].updated_at).toBe(
+    expect(listed.body.items[0].updated_at > listed.body.items[1].updated_at).toBe(
       true,
     );
+    expect(listed.body.items[0].video_id).toBe('bbbbbbbbbbb');
     expect(
       listed.body.items.some(
         (item: { video_id: string }) => item.video_id === 'bbbbbbbbbbb',

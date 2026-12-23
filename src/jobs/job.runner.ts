@@ -4,7 +4,13 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { APP_CONFIG, type AppConfig } from '../config/app-config';
 import { ExportService } from '../export/export.service';
@@ -13,6 +19,7 @@ import { NotesService } from '../notes/notes.service';
 import { RecallService } from '../recall/recall.service';
 import { ArtifactStore } from '../storage/artifact.store';
 import { SqliteIndex, type JobRow, type StageName } from '../storage/sqlite';
+import { errorCodeForMessage } from './error-code';
 import { JobsService, SQLITE_INDEX } from './jobs.service';
 import { stageList } from './job-view';
 
@@ -138,11 +145,14 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
     const stages = stageList(job.refresh_stage);
     const completed = JSON.parse(job.completed_stages) as StageName[];
     const warnings: string[] = JSON.parse(job.warnings) as string[];
+    const snapshot = this.snapshotIfRefresh(job);
+    let currentStage: StageName | null = null;
     try {
       for (const stage of stages) {
         if (completed.includes(stage)) {
           continue;
         }
+        currentStage = stage;
         this.setStage(job.id, stage);
         const refresh =
           job.refresh === 1 ||
@@ -193,13 +203,44 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
         this.checkpoint(job, completed, warnings);
       }
       this.finish(job, 'succeeded', warnings, null);
+      this.dropSnapshot(snapshot);
     } catch (error) {
+      this.restoreSnapshot(job.video_id, snapshot);
       const message = error instanceof Error ? error.message : String(error);
       this.finish(job, 'failed', warnings, {
-        code: 'internal_error',
+        code: errorCodeForMessage(message, currentStage),
         message,
         details: {},
       });
+    }
+  }
+
+  private snapshotIfRefresh(job: JobRow): string | null {
+    if (job.refresh !== 1) {
+      return null;
+    }
+    const dir = this.store.videoDir(job.video_id);
+    if (!existsSync(dir)) {
+      return null;
+    }
+    const snapshot = join(this.config.dataDir, `.bak-${job.video_id}-${job.id}`);
+    cpSync(dir, snapshot, { recursive: true });
+    return snapshot;
+  }
+
+  private restoreSnapshot(videoId: string, snapshot: string | null): void {
+    if (snapshot === null || !existsSync(snapshot)) {
+      return;
+    }
+    const dir = this.store.videoDir(videoId);
+    rmSync(dir, { recursive: true, force: true });
+    cpSync(snapshot, dir, { recursive: true });
+    rmSync(snapshot, { recursive: true, force: true });
+  }
+
+  private dropSnapshot(snapshot: string | null): void {
+    if (snapshot !== null) {
+      rmSync(snapshot, { recursive: true, force: true });
     }
   }
 

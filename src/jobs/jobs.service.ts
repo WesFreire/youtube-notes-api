@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -40,13 +41,48 @@ export class JobsService {
   ) {}
 
   submit(input: {
-    url: string;
-    language?: string;
-    refresh?: boolean;
+    url: unknown;
+    language?: unknown;
+    refresh?: unknown;
   }): SubmitResult {
+    this.requireReady();
+    if (typeof input.url !== 'string') {
+      throw new BadRequestException({
+        error: {
+          code: 'validation_error',
+          message: 'Invalid request body',
+          details: { fields: { url: 'required string' } },
+        },
+      });
+    }
+    if (input.refresh !== undefined && typeof input.refresh !== 'boolean') {
+      throw new BadRequestException({
+        error: {
+          code: 'validation_error',
+          message: 'Invalid request body',
+          details: { fields: { refresh: 'boolean' } },
+        },
+      });
+    }
+    if (
+      input.language !== undefined &&
+      (typeof input.language !== 'string' || input.language.trim().length === 0)
+    ) {
+      throw new BadRequestException({
+        error: {
+          code: 'validation_error',
+          message: 'Invalid request body',
+          details: { fields: { language: 'non-empty string' } },
+        },
+      });
+    }
+    const url = input.url;
+    const languageInput =
+      typeof input.language === 'string' ? input.language : undefined;
+    const refreshInput = input.refresh === true;
     let videoId: string;
     try {
-      videoId = parseVideoId(input.url);
+      videoId = parseVideoId(url);
     } catch (error) {
       if (error instanceof InvalidVideoUrl) {
         throw new BadRequestException({
@@ -59,10 +95,10 @@ export class JobsService {
       }
       throw error;
     }
-    const refresh = input.refresh === true;
+    const refresh = refreshInput;
     const language =
-      typeof input.language === 'string' && input.language.trim().length > 0
-        ? input.language
+      typeof languageInput === 'string' && languageInput.trim().length > 0
+        ? languageInput
         : null;
     const effective =
       resolveEffectiveLanguage(language ?? undefined, this.config.language) ??
@@ -110,7 +146,7 @@ export class JobsService {
             status = 'processing',
             updated_at = excluded.updated_at`,
         )
-        .run(videoId, input.url, now);
+        .run(videoId, url, now);
       this.sqlite.db
         .prepare(
           `INSERT INTO jobs (
@@ -122,7 +158,7 @@ export class JobsService {
         .run(
           jobId,
           videoId,
-          input.url,
+          url,
           refresh ? 1 : 0,
           language,
           effective,
@@ -170,7 +206,20 @@ export class JobsService {
     stage?: string;
     language?: string;
   }): { status: 202; body: { job: JobView; video_id: string } } {
+    this.requireReady();
     this.requireVideoId(input.videoId);
+    if (
+      input.language !== undefined &&
+      (typeof input.language !== 'string' || input.language.trim().length === 0)
+    ) {
+      throw new BadRequestException({
+        error: {
+          code: 'validation_error',
+          message: 'Invalid request body',
+          details: { fields: { language: 'non-empty string' } },
+        },
+      });
+    }
     const stage = input.stage ?? 'all';
     if (!['ingest', 'notes', 'recall', 'export', 'all'].includes(stage)) {
       throw new BadRequestException({
@@ -490,26 +539,62 @@ export class JobsService {
 
   private assertUpstream(videoId: string, stage: string): void {
     const dir = this.store.videoDir(videoId);
-    if (stage === 'notes' && !existsSync(join(dir, 'transcript.json'))) {
-      throw new UnprocessableEntityException({
-        error: {
-          code: 'missing_transcript',
-          message: `No transcript found for video ${videoId}; run youtube-notes ingest https://www.youtube.com/watch?v=${videoId} first`,
-          details: {},
-        },
-      });
+    if (stage === 'notes') {
+      const transcriptPath = join(dir, 'transcript.json');
+      const metadataPath = join(dir, 'metadata.json');
+      if (!existsSync(transcriptPath) || !existsSync(metadataPath)) {
+        throw new UnprocessableEntityException({
+          error: {
+            code: 'missing_transcript',
+            message: `No transcript found for video ${videoId}; run youtube-notes ingest https://www.youtube.com/watch?v=${videoId} first`,
+            details: {},
+          },
+        });
+      }
+      try {
+        transcriptDocumentSchema.parse(
+          JSON.parse(readFileSync(transcriptPath, 'utf8')),
+        );
+        metadataDocumentSchema.parse(
+          JSON.parse(readFileSync(metadataPath, 'utf8')),
+        );
+      } catch {
+        throw new UnprocessableEntityException({
+          error: {
+            code: 'invalid_artifact',
+            message: `Stored files for video ${videoId} are invalid; run youtube-notes ingest https://www.youtube.com/watch?v=${videoId} --force`,
+            details: {},
+          },
+        });
+      }
     }
-    if (
-      (stage === 'recall' || stage === 'export') &&
-      !existsSync(join(dir, 'study_pack.json'))
-    ) {
-      throw new UnprocessableEntityException({
-        error: {
-          code: 'missing_pack',
-          message: `No study notes found for video ${videoId}; run youtube-notes notes https://www.youtube.com/watch?v=${videoId} first`,
-          details: {},
-        },
-      });
+    if (stage === 'recall' || stage === 'export') {
+      const packPath = join(dir, 'study_pack.json');
+      if (!existsSync(packPath)) {
+        throw new UnprocessableEntityException({
+          error: {
+            code: 'missing_pack',
+            message: `No study notes found for video ${videoId}; run youtube-notes notes https://www.youtube.com/watch?v=${videoId} first`,
+            details: {},
+          },
+        });
+      }
+      try {
+        const pack = studyPackSchema.parse(
+          JSON.parse(readFileSync(packPath, 'utf8')),
+        );
+        if (pack.topics.length === 0) {
+          throw new Error('zero topics');
+        }
+      } catch {
+        throw new UnprocessableEntityException({
+          error: {
+            code: 'invalid_artifact',
+            message: `Study notes for video ${videoId} are invalid; run youtube-notes notes https://www.youtube.com/watch?v=${videoId} --refresh`,
+            details: {},
+          },
+        });
+      }
     }
   }
 
@@ -701,6 +786,27 @@ export class JobsService {
           : latest?.status === 'failed'
             ? 'failed'
             : 'incomplete';
+    const sourceUrl =
+      existing?.source_url ??
+      meta.source_url ??
+      `https://www.youtube.com/watch?v=${videoId}`;
+    const unchanged =
+      existing !== undefined &&
+      existing.source_url === sourceUrl &&
+      existing.title === meta.title &&
+      existing.channel === meta.channel &&
+      existing.language_code === meta.language_code &&
+      existing.is_generated === meta.is_generated &&
+      existing.model === meta.model &&
+      existing.recall_model === meta.recall_model &&
+      existing.status === status &&
+      existing.artifact_transcript === flags.transcript &&
+      existing.artifact_notes === flags.notes &&
+      existing.artifact_recall === flags.recall &&
+      existing.artifact_pdf === flags.pdf;
+    if (unchanged) {
+      return;
+    }
     const now = new Date().toISOString();
     this.sqlite.db
       .prepare(
@@ -726,7 +832,7 @@ export class JobsService {
       )
       .run(
         videoId,
-        existing?.source_url ?? meta.source_url ?? `https://www.youtube.com/watch?v=${videoId}`,
+        sourceUrl,
         meta.title,
         meta.channel,
         meta.language_code,
@@ -741,6 +847,18 @@ export class JobsService {
         existing?.warnings ?? '[]',
         now,
       );
+  }
+
+  private requireReady(): void {
+    if (!this.sqlite.canOpen()) {
+      throw new ServiceUnavailableException({
+        error: {
+          code: 'not_ready',
+          message: 'Process cannot accept jobs',
+          details: {},
+        },
+      });
+    }
   }
 
   private readMeta(videoId: string): {

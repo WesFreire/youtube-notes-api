@@ -212,6 +212,7 @@ describe('video jobs S4', () => {
     expect((job.error as { message: string }).message).toBe(
       'The model provider returned an error: refresh exploded',
     );
+    expect((job.error as { code: string }).code).toBe('notes_failed');
     await app.close();
   });
 

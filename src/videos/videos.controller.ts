@@ -21,9 +21,9 @@ export class VideosController {
   submit(
     @Body()
     body: {
-      url?: string;
-      language?: string;
-      refresh?: boolean;
+      url?: unknown;
+      language?: unknown;
+      refresh?: unknown;
     },
     @Res({ passthrough: true }) res: Response,
   ) {
