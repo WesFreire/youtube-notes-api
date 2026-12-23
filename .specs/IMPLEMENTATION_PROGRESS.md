@@ -308,5 +308,5 @@
 - **Tasks completed**: Missing pack, invalid pack, missing recall, failed write, cache hit, refresh, pack-byte check, export failure. Requirements PDF-10, PDF-11, PDF-12, PDF-13, PDF-16, PDF-17, PDF-18, PDF-19.
 - **Tests executed**: `npm test -- src/export --verbose`: 17 passed
 - **Validators**: tsc, lint pass
-- **Commit hash**: pending
+- **Commit hash**: `693b3265b75d0cdee23f231000de3cb62123b72a`
 - **Exact next phase**: pdf-export S4
