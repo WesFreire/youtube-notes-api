@@ -316,5 +316,5 @@
 - **Feature / phase**: pdf-export S4
 - **Tasks completed**: CJK/emoji titles and missing Markdown. Requirements PDF-14, PDF-15.
 - **Tests executed**: `npm test -- src/export --verbose`: 22 passed
-- **Commit hash**: pending
+- **Commit hash**: `45d9f48377cdd4925b192da9aed1e7e93444a7bb`
 - **Exact next phase**: pdf-export feature acceptance gate
