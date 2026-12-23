@@ -11,7 +11,7 @@
   Where: `src/llm/`, `src/notes/`
 - [x] **S2** Language prompt, chunking, chunk-local starts, failed chunk, invalid reply retry - NOTE-06, NOTE-08, NOTE-09, NOTE-10, NOTE-11, NOTE-12, NOTE-21, NOTE-22
 - [x] **S3** Missing or invalid files, config, provider errors, ingest files unchanged, base URL - NOTE-13, NOTE-14, NOTE-15, NOTE-16, NOTE-19, NOTE-26, NOTE-30
-- [ ] **S4** Cache hit, model or language miss, invalid pack, refresh drops recall and PDF, summary staging, failed publish, transcript change - NOTE-17, NOTE-18, NOTE-20, NOTE-23, NOTE-25, NOTE-27, NOTE-28, NOTE-29
+- [x] **S4** Cache hit, model or language miss, invalid pack, refresh drops recall and PDF, summary staging, failed publish, transcript change - NOTE-17, NOTE-18, NOTE-20, NOTE-23, NOTE-25, NOTE-27, NOTE-28, NOTE-29
 
 ## Handoff
 

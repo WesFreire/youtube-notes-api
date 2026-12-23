@@ -164,5 +164,14 @@
 - **Tasks completed**: Missing or invalid files, config, provider errors, ingest files unchanged, base URL. Requirements NOTE-13, NOTE-14, NOTE-15, NOTE-16, NOTE-19, NOTE-26, NOTE-30.
 - **Tests executed**: `npm test -- src/notes src/llm`: 30 passed; `npm test`: 125 passed
 - **Validators**: tsc, lint, build pass
-- **Commit hash**: pending
+- **Commit hash**: `8757ebfc2ff354f7eb4c0b02ed1cbde0cad04495`
 - **Exact next phase**: study-notes S4
+
+## study-notes S4
+
+- **Feature / phase**: study-notes S4
+- **Tasks completed**: Cache hit, model or language miss, invalid pack, refresh drops recall and PDF, summary staging, failed publish, transcript change. Requirements NOTE-17, NOTE-18, NOTE-20, NOTE-23, NOTE-25, NOTE-27, NOTE-28, NOTE-29.
+- **Tests executed**: `npm test -- src/notes src/llm`: 38 passed; `npm test`: 133 passed
+- **Validators**: tsc, lint, build pass
+- **Commit hash**: pending
+- **Exact next phase**: study-notes feature gate, then recall S1

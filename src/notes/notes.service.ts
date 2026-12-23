@@ -20,6 +20,7 @@ import { renderMarkdown } from './markdown';
 import {
   chunkNotesSchema,
   packSummarySchema,
+  studyPackSchema,
   type PackSummary,
   type StudyPack,
   type Topic,
@@ -32,6 +33,7 @@ import {
   summaryMessages,
   topicsMessages,
 } from './prompts';
+import { batchItems } from './summary-batch';
 
 export type NotesResult = {
   ok: boolean;
@@ -54,38 +56,58 @@ export class NotesService {
     sourceUrl: string,
     refresh: boolean,
   ): Promise<NotesResult> {
-    void refresh;
     if (!isPresent(this.config.model)) {
       return fail('Set YOUTUBE_NOTES_MODEL to the model name');
     }
-    const transcriptPath = join(this.store.videoDir(videoId), 'transcript.json');
+    const directory = this.store.videoDir(videoId);
+    const transcriptPath = join(directory, 'transcript.json');
     if (!existsSync(transcriptPath)) {
       return fail(
         `No transcript found for video ${videoId}; run youtube-notes ingest ${sourceUrl} first`,
       );
     }
     try {
+      const transcriptBytes = await readFile(transcriptPath);
       const transcript = transcriptDocumentSchema.parse(
-        JSON.parse(
-          await readFile(
-            join(this.store.videoDir(videoId), 'transcript.json'),
-            'utf8',
-          ),
-        ),
+        JSON.parse(transcriptBytes.toString('utf8')),
       );
       const metadata = metadataDocumentSchema.parse(
-        JSON.parse(
-          await readFile(
-            join(this.store.videoDir(videoId), 'metadata.json'),
-            'utf8',
-          ),
-        ),
+        JSON.parse(await readFile(join(directory, 'metadata.json'), 'utf8')),
       );
       if (transcript.snippets.length === 0) {
         return fail(
           `Stored files for video ${videoId} are invalid; run youtube-notes ingest ${sourceUrl} --force`,
         );
       }
+
+      const packPath = join(directory, 'study_pack.json');
+      if (!refresh && existsSync(packPath)) {
+        let pack: StudyPack | null = null;
+        try {
+          pack = studyPackSchema.parse(
+            JSON.parse(await readFile(packPath, 'utf8')),
+          );
+        } catch {
+          pack = null;
+        }
+        if (pack === null || pack.topics.length === 0) {
+          return fail(
+            `Study notes for video ${videoId} are invalid; run youtube-notes notes ${sourceUrl} --refresh`,
+          );
+        }
+        const modelMatches = pack.model === this.config.model;
+        const languageMatches = pack.language_code === transcript.language_code;
+        if (modelMatches && languageMatches) {
+          if (!existsSync(join(directory, 'notes.md'))) {
+            await this.store.rewriteNotesMarkdown(
+              videoId,
+              renderMarkdown(pack),
+            );
+          }
+          return { ok: true, warnings: [], error_message: null };
+        }
+      }
+
       if (!isPresent(this.config.apiKey)) {
         return fail(
           'Set OPENAI_API_KEY (any value for local servers such as Ollama)',
@@ -103,10 +125,7 @@ export class NotesService {
       }
       topics.sort((a, b) => a.start - b.start);
 
-      const summary = await this.ask(
-        summaryMessages(summaryItems(topics), transcript.language_code),
-        (data) => packSummarySchema.parse(data),
-      );
+      const summary = await this.summarize(topics, transcript.language_code);
 
       const pack: StudyPack = {
         video_id: videoId,
@@ -120,8 +139,30 @@ export class NotesService {
         quizzes: [],
         model: this.config.model,
       };
-      await this.store.publishNotes(pack, renderMarkdown(pack));
-      return { ok: true, warnings: [], error_message: null };
+      try {
+        const published = await this.store.publishNotes(
+          pack,
+          renderMarkdown(pack),
+          transcriptBytes,
+        );
+        const warnings: string[] = [];
+        if (published.removedRecall) {
+          warnings.push(
+            `Warning: removed recall items for ${videoId}; run youtube-notes recall ${sourceUrl} to regenerate`,
+          );
+        }
+        if (published.removedPdf) {
+          warnings.push(
+            `Warning: removed PDF for ${videoId}; run youtube-notes export ${sourceUrl} to regenerate`,
+          );
+        }
+        return { ok: true, warnings, error_message: null };
+      } catch (error) {
+        if (error instanceof Error && error.message === 'Note generation failed') {
+          return fail('Note generation failed');
+        }
+        throw error;
+      }
     } catch (error) {
       if (error instanceof InvalidStudyNotes) {
         return fail(
@@ -134,6 +175,33 @@ export class NotesService {
       return fail(
         `Stored files for video ${videoId} are invalid; run youtube-notes ingest ${sourceUrl} --force`,
       );
+    }
+  }
+
+  private async summarize(
+    topics: Topic[],
+    languageCode: string,
+  ): Promise<PackSummary> {
+    let items: Array<{ title: string; explanation: string } | PackSummary> =
+      summaryItems(topics);
+    while (true) {
+      const batches = batchItems(items);
+      const partials: PackSummary[] = [];
+      for (const batch of batches) {
+        partials.push(
+          await this.ask(
+            summaryMessages(
+              batch as Array<{ title: string; explanation: string }>,
+              languageCode,
+            ),
+            (data) => packSummarySchema.parse(data),
+          ),
+        );
+      }
+      if (partials.length === 1) {
+        return partials[0] as PackSummary;
+      }
+      items = partials;
     }
   }
 
@@ -182,5 +250,3 @@ function checkStarts(topics: Topic[], snippets: Snippet[]): void {
     }
   }
 }
-
-export type { PackSummary };

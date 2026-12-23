@@ -145,13 +145,65 @@ export class ArtifactStore {
   async publishNotes(
     pack: { video_id: string },
     markdown: string,
-  ): Promise<void> {
+    transcriptBytes: Buffer,
+  ): Promise<{ removedRecall: boolean; removedPdf: boolean }> {
     const directory = this.videoDir(pack.video_id);
-    await mkdir(directory, { recursive: true });
-    await writeFile(
-      join(directory, 'study_pack.json'),
-      `${JSON.stringify(pack, null, 2)}\n`,
-    );
-    await writeFile(join(directory, 'notes.md'), markdown);
+    const current = await readFile(join(directory, 'transcript.json'));
+    if (!current.equals(transcriptBytes)) {
+      throw new Error('Note generation failed');
+    }
+    const packPath = join(directory, 'study_pack.json');
+    const notesPath = join(directory, 'notes.md');
+    const recallPath = join(directory, 'recall.md');
+    const pdfPath = join(directory, 'study.pdf');
+    const previousPack = existsSync(packPath) ? await readFile(packPath) : null;
+    const previousNotes = existsSync(notesPath) ? await readFile(notesPath) : null;
+    const removedRecall =
+      existsSync(recallPath) ||
+      (previousPack !== null &&
+        (() => {
+          try {
+            const parsed = JSON.parse(previousPack.toString('utf8')) as {
+              flashcards?: unknown[];
+              quizzes?: unknown[];
+            };
+            return (
+              (parsed.flashcards?.length ?? 0) > 0 ||
+              (parsed.quizzes?.length ?? 0) > 0
+            );
+          } catch {
+            return false;
+          }
+        })());
+    const removedPdf = existsSync(pdfPath);
+    const tmpPack = join(directory, `.tmp-study_pack-${process.pid}.json`);
+    const tmpNotes = join(directory, `.tmp-notes-${process.pid}.md`);
+    try {
+      await this.fsOps.writeFile(tmpPack, `${JSON.stringify(pack, null, 2)}\n`);
+      await this.fsOps.writeFile(tmpNotes, markdown);
+      await rename(tmpPack, packPath);
+      await rename(tmpNotes, notesPath);
+      await rm(recallPath, { force: true });
+      await rm(pdfPath, { force: true });
+    } catch (error) {
+      await rm(tmpPack, { force: true });
+      await rm(tmpNotes, { force: true });
+      if (previousPack !== null) {
+        await this.fsOps.writeFile(packPath, previousPack);
+      } else {
+        await rm(packPath, { force: true });
+      }
+      if (previousNotes !== null) {
+        await this.fsOps.writeFile(notesPath, previousNotes);
+      } else {
+        await rm(notesPath, { force: true });
+      }
+      throw error;
+    }
+    return { removedRecall, removedPdf };
+  }
+
+  async rewriteNotesMarkdown(videoId: string, markdown: string): Promise<void> {
+    await writeFile(join(this.videoDir(videoId), 'notes.md'), markdown);
   }
 }
