@@ -11,7 +11,7 @@
   Where: `src/export/`
 - [x] **S2** Timestamps, answer separation, no LLM, files unchanged - PDF-06, PDF-07, PDF-08, PDF-09
 - [x] **S3** Missing pack, invalid pack, missing recall, failed write, cache hit, refresh, pack-byte check, export failure - PDF-10, PDF-11, PDF-12, PDF-13, PDF-16, PDF-17, PDF-18, PDF-19
-- [ ] **S4** CJK/emoji titles and missing Markdown - PDF-14, PDF-15
+- [x] **S4** CJK/emoji titles and missing Markdown - PDF-14, PDF-15
 
 ## Handoff
 

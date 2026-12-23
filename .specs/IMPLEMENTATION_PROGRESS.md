@@ -310,3 +310,11 @@
 - **Validators**: tsc, lint pass
 - **Commit hash**: `693b3265b75d0cdee23f231000de3cb62123b72a`
 - **Exact next phase**: pdf-export S4
+
+## pdf-export S4
+
+- **Feature / phase**: pdf-export S4
+- **Tasks completed**: CJK/emoji titles and missing Markdown. Requirements PDF-14, PDF-15.
+- **Tests executed**: `npm test -- src/export --verbose`: 22 passed
+- **Commit hash**: pending
+- **Exact next phase**: pdf-export feature acceptance gate

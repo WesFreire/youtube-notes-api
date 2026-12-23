@@ -132,10 +132,10 @@ Each test name starts with its requirement ID.
 ## Handoff
 
 - **Feature**: pdf-export
-- **Phase / Slice**: S3 complete
-- **Completed**: platform; transcript-ingest; study-notes; recall; pdf-export S1–S3
+- **Phase / Slice**: S4 complete, feature gate pending
+- **Completed**: platform; transcript-ingest; study-notes; recall; pdf-export S1–S4
 - **In-progress**: none
-- **Next step**: pdf-export S4
+- **Next step**: pdf-export feature acceptance gate
 - **Blockers**: none
-- **Uncommitted files**: none after S3 commit
+- **Uncommitted files**: none after S4 commit
 - **Branch**: main
