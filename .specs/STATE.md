@@ -131,11 +131,11 @@ Each test name starts with its requirement ID.
 
 ## Handoff
 
-- **Feature**: backend planning
-- **Phase / Slice**: Phase 0 complete; Execute not started
-- **Completed**: analysis, architecture, API contract, risks, feature specs, cold review, C1/C2 and H1-H9 revisions, second review, SR-01 through SR-18 corrections, spec approval, independent design reviews, design and spec fixes, spec re-approval, tasks approval, INGEST-SPIKE 2026-12-23
+- **Feature**: transcript-ingest
+- **Phase / Slice**: S1 complete
+- **Completed**: platform; transcript-ingest S1 (ING-01, ING-02, ING-04, ING-05, ING-08, ING-10, ING-31, ING-34)
 - **In-progress**: none
-- **Next step**: Execute platform first
-- **Blockers**: none for ingest spike; Nest application not started
-- **Uncommitted files**: `.specs/`
-- **Branch**: n/a
+- **Next step**: transcript-ingest S2
+- **Blockers**: none
+- **Uncommitted files**: none after S1 commit
+- **Branch**: main

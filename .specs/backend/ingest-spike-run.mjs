@@ -1,0 +1,351 @@
+import { writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+const lib = await import(
+  pathToFileURL(
+    "/tmp/ingest-spike/node_modules/youtube-transcript-plus/dist/youtube-transcript-plus.mjs",
+  ).href
+);
+const { YoutubeTranscript, fetchTranscript, listLanguages } = lib;
+
+const VIDEO = "dQw4w9WgXcQ";
+const AGE_CANDIDATES = [
+  "tJbzMqJGH4k",
+  "GxCN_AKYtts",
+  "4sZuN0xXWLc",
+  "bzamlt6rbPM",
+  "SpjgknGiM2Q",
+];
+const UNAVAILABLE = "AAAAAAAAAAA";
+const DISABLED_CANDIDATES = ["jNQXAC9IVRw", "9bZkp7q19f0", "kJQP7kiw5Fk"];
+const OUT =
+  "/Users/wes/Documents/projects/yotubebe-notes-app/youtube-notes-api/.specs/backend/ingest-spike-results.json";
+
+function errInfo(error) {
+  return {
+    name: error?.name ?? error?.constructor?.name ?? "Error",
+    message: String(error?.message ?? error),
+  };
+}
+
+function captionTracks(playerJson) {
+  return (
+    playerJson?.captions?.playerCaptionsTracklistRenderer?.captionTracks ??
+    playerJson?.playerCaptionsTracklistRenderer?.captionTracks ??
+    []
+  );
+}
+
+function trackSummary(track) {
+  const name =
+    track?.name?.runs?.[0]?.text ??
+    track?.name?.simpleText ??
+    track?.languageCode ??
+    null;
+  return {
+    languageCode: track?.languageCode ?? null,
+    language: name,
+    kind: track?.kind ?? null,
+    isGenerated: track?.kind === "asr",
+    hasBaseUrl: Boolean(track?.baseUrl),
+    hasUrl: Boolean(track?.url),
+    urlHost: (() => {
+      try {
+        return new URL(track?.baseUrl || track?.url).host;
+      } catch {
+        return null;
+      }
+    })(),
+  };
+}
+
+function parseXml(xml) {
+  const segments = [];
+  const re =
+    /<text start="([^"]*)"(?: dur="([^"]*)")?[^>]*>([\s\S]*?)<\/text>/g;
+  for (const match of xml.matchAll(re)) {
+    segments.push({
+      text: match[3],
+      offset: Number.parseFloat(match[1]),
+      duration: match[2] === undefined ? 0 : Number.parseFloat(match[2]),
+    });
+  }
+  return segments;
+}
+
+async function downloadTrack(track) {
+  const raw = track.baseUrl || track.url;
+  if (!raw) {
+    return { ok: false, error: "missing baseUrl and url" };
+  }
+  const url = raw.replace(/&fmt=[^&]+/, "");
+  const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  const body = await response.text();
+  const segments = parseXml(body);
+  const first = segments[0] ?? null;
+  return {
+    ok: response.ok,
+    status: response.status,
+    bytes: body.length,
+    segmentCount: segments.length,
+    firstSegment: first
+      ? {
+          hasText: typeof first.text === "string" && first.text.length > 0,
+          hasOffset: Number.isFinite(first.offset),
+          hasDuration: Number.isFinite(first.duration),
+          offset: first.offset,
+          duration: first.duration,
+          textPreview: String(first.text).slice(0, 80),
+        }
+      : null,
+    keysPresent:
+      first === null
+        ? []
+        : ["text", "offset", "duration"].filter((key) => key in first),
+  };
+}
+
+function makeCloneHook(store) {
+  return async ({ url, method, body, headers, lang, userAgent, signal }) => {
+    const response = await fetch(url, {
+      method: method ?? "GET",
+      headers: {
+        ...(lang ? { "Accept-Language": lang } : {}),
+        ...(userAgent ? { "User-Agent": userAgent } : {}),
+        ...headers,
+      },
+      body,
+      signal,
+    });
+    store.playerStatus = response.status;
+    const clone = response.clone();
+    try {
+      store.playerJson = await clone.json();
+      store.cloneParsed = true;
+    } catch (error) {
+      store.cloneParsed = false;
+      store.cloneError = errInfo(error);
+    }
+    return response;
+  };
+}
+
+async function capturePlayer(videoId) {
+  const store = {};
+  const yt = new YoutubeTranscript({
+    playerFetch: makeCloneHook(store),
+  });
+  let listResult = null;
+  let listError = null;
+  try {
+    listResult = await yt.listLanguages(videoId);
+  } catch (error) {
+    listError = errInfo(error);
+  }
+  const json = store.playerJson ?? null;
+  const tracks = captionTracks(json);
+  return {
+    videoId,
+    playerHttpStatus: store.playerStatus ?? null,
+    cloneParsed: store.cloneParsed ?? false,
+    cloneError: store.cloneError ?? null,
+    listLanguagesOk: listError === null,
+    listLanguages: listResult,
+    listError,
+    playabilityStatus: json?.playabilityStatus ?? null,
+    videoDetailsVideoId: json?.videoDetails?.videoId ?? null,
+    captionTrackCount: tracks.length,
+    captionTracks: tracks.map(trackSummary),
+    rawTracks: tracks,
+  };
+}
+
+async function main() {
+  const results = {
+    date: "2026-12-23",
+    library: "youtube-transcript-plus@2.0.5",
+    video: VIDEO,
+  };
+
+  try {
+    results.step2_listLanguages = await listLanguages(VIDEO);
+    const en = results.step2_listLanguages.filter(
+      (row) => row.languageCode === "en",
+    );
+    results.step2_enTracks = en;
+    results.step2_enManualAndGenerated =
+      en.some((row) => row.isAutoGenerated === false) &&
+      en.some((row) => row.isAutoGenerated === true);
+  } catch (error) {
+    results.step2_error = errInfo(error);
+  }
+
+  let fetchedUrl = null;
+  try {
+    const segments = await fetchTranscript(VIDEO, {
+      lang: "en",
+      transcriptFetch: async ({ url, lang, userAgent, signal }) => {
+        fetchedUrl = url;
+        return fetch(url, {
+          headers: {
+            ...(lang ? { "Accept-Language": lang } : {}),
+            ...(userAgent ? { "User-Agent": userAgent } : {}),
+          },
+          signal,
+        });
+      },
+    });
+    results.step3_fetchTranscript = {
+      segmentCount: segments.length,
+      first: segments[0] ?? null,
+      fetchedUrlHost: fetchedUrl ? new URL(fetchedUrl).host : null,
+      fetchedUrlHasKindAsr: fetchedUrl
+        ? /[?&]kind=asr(?:&|$)/.test(fetchedUrl)
+        : null,
+      fetchedUrlLang: fetchedUrl
+        ? new URL(fetchedUrl).searchParams.get("lang")
+        : null,
+    };
+  } catch (error) {
+    results.step3_error = errInfo(error);
+  }
+
+  const cloneCapture = await capturePlayer(VIDEO);
+  results.step4 = {
+    listLanguagesOk: cloneCapture.listLanguagesOk,
+    listError: cloneCapture.listError,
+    cloneParsed: cloneCapture.cloneParsed,
+    playerHttpStatus: cloneCapture.playerHttpStatus,
+    playabilityStatus: cloneCapture.playabilityStatus,
+    videoDetailsVideoId: cloneCapture.videoDetailsVideoId,
+    captionTrackCount: cloneCapture.captionTrackCount,
+    captionTracks: cloneCapture.captionTracks,
+    enTracks: cloneCapture.captionTracks.filter(
+      (row) => row.languageCode === "en",
+    ),
+  };
+
+  if (fetchedUrl && cloneCapture.rawTracks.length) {
+    const fetchedLang = new URL(fetchedUrl).searchParams.get("lang");
+    const fetchedAsr = /[?&]kind=asr(?:&|$)/.test(fetchedUrl);
+    const matched = cloneCapture.rawTracks.find((track) => {
+      const candidate = (track.baseUrl || track.url || "").replace(
+        /&fmt=[^&]+/,
+        "",
+      );
+      return (
+        candidate === fetchedUrl ||
+        (track.languageCode === fetchedLang &&
+          (track.kind === "asr") === fetchedAsr)
+      );
+    });
+    results.step3_matchedTrack = matched ? trackSummary(matched) : null;
+  }
+
+  const enManual = cloneCapture.rawTracks.find(
+    (track) => track.languageCode === "en" && track.kind !== "asr",
+  );
+  const enGenerated = cloneCapture.rawTracks.find(
+    (track) => track.languageCode === "en" && track.kind === "asr",
+  );
+  results.step5 = {
+    manual: enManual
+      ? await downloadTrack(enManual)
+      : { ok: false, error: "manual en track missing" },
+    generated: enGenerated
+      ? await downloadTrack(enGenerated)
+      : { ok: false, error: "generated en track missing" },
+  };
+  if (
+    results.step5.manual?.firstSegment &&
+    results.step5.generated?.firstSegment
+  ) {
+    results.step5_tracksDiffer =
+      results.step5.manual.firstSegment.textPreview !==
+        results.step5.generated.firstSegment.textPreview ||
+      results.step5.manual.segmentCount !==
+        results.step5.generated.segmentCount;
+  }
+
+  try {
+    await fetchTranscript(VIDEO, { lang: "zz" });
+    results.step6 = { threw: false };
+  } catch (error) {
+    results.step6 = { threw: true, ...errInfo(error) };
+  }
+
+  results.step7 = {
+    ageRestricted: [],
+    unavailable: null,
+    disabled: [],
+    blocked: {
+      triggered: false,
+      note: "No live 429 or recaptcha HTML was induced in this spike run.",
+    },
+  };
+
+  try {
+    await listLanguages(UNAVAILABLE);
+    results.step7.unavailable = { videoId: UNAVAILABLE, threw: false };
+  } catch (error) {
+    const capture = await capturePlayer(UNAVAILABLE);
+    results.step7.unavailable = {
+      videoId: UNAVAILABLE,
+      threw: true,
+      ...errInfo(error),
+      playabilityStatus: capture.playabilityStatus,
+      playerHttpStatus: capture.playerHttpStatus,
+    };
+  }
+
+  for (const videoId of DISABLED_CANDIDATES) {
+    try {
+      const langs = await listLanguages(videoId);
+      results.step7.disabled.push({
+        videoId,
+        threw: false,
+        languageCount: langs.length,
+      });
+    } catch (error) {
+      const capture = await capturePlayer(videoId);
+      results.step7.disabled.push({
+        videoId,
+        threw: true,
+        ...errInfo(error),
+        playabilityStatus: capture.playabilityStatus,
+        captionTrackCount: capture.captionTrackCount,
+      });
+    }
+  }
+
+  for (const videoId of AGE_CANDIDATES) {
+    const capture = await capturePlayer(videoId);
+    let fetchError = null;
+    try {
+      await fetchTranscript(videoId, { lang: "en" });
+    } catch (error) {
+      fetchError = errInfo(error);
+    }
+    results.step7.ageRestricted.push({
+      videoId,
+      playabilityStatus: capture.playabilityStatus,
+      videoDetailsVideoId: capture.videoDetailsVideoId,
+      captionTrackCount: capture.captionTrackCount,
+      listLanguagesOk: capture.listLanguagesOk,
+      listError: capture.listError,
+      fetchError,
+      matchesIng32:
+        capture.playabilityStatus?.status === "LOGIN_REQUIRED" &&
+        capture.playabilityStatus?.reason ===
+          "This video may be inappropriate for some users.",
+    });
+  }
+
+  writeFileSync(OUT, JSON.stringify(results, null, 2));
+  console.log(JSON.stringify(results, null, 2));
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
