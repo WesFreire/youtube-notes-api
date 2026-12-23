@@ -185,3 +185,36 @@
 - **Validators**: tsc, lint, build pass
 - **Commit hash**: `8b1d580a1e947a9a0f55f7f695ed4a256333867d`
 - **Exact next phase**: recall S2
+
+## Study-notes findings revisit
+
+- **Mutex**: `NotesService.run` does not take `ArtifactStore.withLock`. No NOTE-* criterion requires the mutex. Approved `study-notes/design.md` says notes reads ingest files under the video mutex and Publish holds the per-video mutex. Architecture also names a per-video mutex. This is a design gap, not a failed spec criterion. Study-notes stays accepted on its spec proofs. The mutex remains a documented follow-up and is not reopened in this slice.
+- **Undici**: The OpenAI adapter sets a 300s SDK timeout and does not set dispatcher timeouts. Approved `study-notes/design.md` requires undici headers and body timeouts of at least 300000 ms. Node 22 documents those defaults as 300000 ms, so the floor holds without an explicit dispatcher. The missing explicit set remains a documented follow-up.
+
+## recall S2
+
+- **Feature / phase**: recall S2
+- **Tasks completed**: Coverage, ordering, language, batching. Requirements RECALL-06, RECALL-07, RECALL-15, RECALL-17, RECALL-18.
+- **Files changed**:
+  - `src/recall/batches.ts`, `src/recall/batches.spec.ts`
+  - `src/recall/prompts.ts`
+  - `src/recall/recall.service.ts`, `src/recall/recall.s2.spec.ts`
+  - `.specs/features/recall/tasks.md`
+  - `.specs/STATE.md`
+  - `.specs/IMPLEMENTATION_PROGRESS.md`
+- **Tests executed**:
+  - `npm test -- src/recall --verbose`: 14 passed
+  - `npm test`: 150 passed
+- **Validators**:
+  - `npx tsc --noEmit`: pass
+  - `npm run lint`: pass
+  - `npm run build`: pass
+- **Acceptance criteria**:
+  - RECALL-06: every topic start has a flashcard and a quiz item
+  - RECALL-07: cards and quizzes stored in ascending start order
+  - RECALL-15: topics batch by JSON length plus 2, consecutive in pack order, oversized topic alone, merged items
+  - RECALL-17: request instructs pack `language_code`
+  - RECALL-18: pack stores `recall_model` as the run model
+- **Commit hash**: pending
+- **Remaining issues**: retry, fail-closed pack errors, and publish restore remain S3. Cache, model/key, PDF drop, and refresh remain S4.
+- **Exact next phase**: recall S3

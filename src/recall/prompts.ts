@@ -1,6 +1,7 @@
 import type { LlmMessage } from '../llm/llm-client';
 import type { Topic } from '../notes/models';
 import { flashcardSchema, quizItemSchema } from '../notes/models';
+import { InvalidReply } from '../notes/prompts';
 import { z } from 'zod';
 
 export const recallBatchSchema = z
@@ -34,6 +35,34 @@ const RECALL_SHAPE =
   '{"flashcards": [{"prompt": str, "answer": str, "start": number}], ' +
   '"quizzes": [{"stem": str, "choices": [str], "correct_index": int, ' +
   '"explanation": str, "start": number}]}';
+
+export type RecallBatch = z.infer<typeof recallBatchSchema>;
+
+export function checkBatch(batch: RecallBatch, topics: Topic[]): void {
+  const starts = new Set(topics.map((topic) => topic.start));
+  for (const card of batch.flashcards) {
+    if (!starts.has(card.start)) {
+      throw new InvalidReply(
+        `flashcard has start ${card.start}, which is not a topic start`,
+      );
+    }
+  }
+  for (const quiz of batch.quizzes) {
+    if (!starts.has(quiz.start)) {
+      throw new InvalidReply(
+        `quiz item has start ${quiz.start}, which is not a topic start`,
+      );
+    }
+  }
+  for (const topic of topics) {
+    if (!batch.flashcards.some((card) => card.start === topic.start)) {
+      throw new InvalidReply(`topic ${topic.title} has no flashcard`);
+    }
+    if (!batch.quizzes.some((quiz) => quiz.start === topic.start)) {
+      throw new InvalidReply(`topic ${topic.title} has no quiz item`);
+    }
+  }
+}
 
 export function recallMessages(
   topics: Topic[],

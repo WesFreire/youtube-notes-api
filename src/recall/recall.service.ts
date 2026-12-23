@@ -6,8 +6,9 @@ import { LLM_CLIENT, type LlmClient } from '../llm/llm-client';
 import { ArtifactStore } from '../storage/artifact.store';
 import { studyPackSchema, type StudyPack } from '../notes/models';
 import { parseReply } from '../notes/prompts';
+import { batchTopics } from './batches';
 import { renderRecall } from './markdown';
-import { recallBatchSchema, recallMessages } from './prompts';
+import { checkBatch, recallBatchSchema, recallMessages } from './prompts';
 
 export type RecallResult = {
   ok: boolean;
@@ -29,25 +30,24 @@ export class RecallService {
     const pack = studyPackSchema.parse(
       JSON.parse(await readFile(join(directory, 'study_pack.json'), 'utf8')),
     );
-    const reply = await this.llm.complete(
-      recallMessages(pack.topics, pack.language_code),
-    );
-    const batch = parseReply(reply, (data) => recallBatchSchema.parse(data));
-    const starts = new Set(pack.topics.map((topic) => topic.start));
-    for (const card of batch.flashcards) {
-      if (!starts.has(card.start)) {
-        throw new Error('invalid start');
-      }
+    const flashcards: StudyPack['flashcards'] = [];
+    const quizzes: StudyPack['quizzes'] = [];
+    for (const topics of batchTopics(pack.topics)) {
+      const reply = await this.llm.complete(
+        recallMessages(topics, pack.language_code),
+      );
+      const batch = parseReply(reply, (data) => recallBatchSchema.parse(data));
+      checkBatch(batch, topics);
+      flashcards.push(...batch.flashcards);
+      quizzes.push(...batch.quizzes);
     }
-    for (const quiz of batch.quizzes) {
-      if (!starts.has(quiz.start)) {
-        throw new Error('invalid start');
-      }
-    }
+    flashcards.sort((a, b) => a.start - b.start);
+    quizzes.sort((a, b) => a.start - b.start);
+    checkBatch({ flashcards, quizzes }, pack.topics);
     const next: StudyPack = {
       ...pack,
-      flashcards: batch.flashcards,
-      quizzes: batch.quizzes,
+      flashcards,
+      quizzes,
       recall_model: this.config.model,
     };
     await writeFile(
