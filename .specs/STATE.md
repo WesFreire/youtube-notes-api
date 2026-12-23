@@ -132,10 +132,10 @@ Each test name starts with its requirement ID.
 ## Handoff
 
 - **Feature**: video-jobs
-- **Phase / Slice**: S5 complete
-- **Completed**: platform; transcript-ingest; study-notes; recall; pdf-export; video-jobs S1–S5
+- **Phase / Slice**: video-jobs accepted
+- **Completed**: platform; transcript-ingest; study-notes; recall; pdf-export; video-jobs
 - **In-progress**: none
-- **Next step**: video-jobs feature acceptance gate
+- **Next step**: final backend acceptance review
 - **Blockers**: none
-- **Uncommitted files**: none after S5 commit
+- **Uncommitted files**: lessons and progress docs after the video-jobs gate
 - **Branch**: main

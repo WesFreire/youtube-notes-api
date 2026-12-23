@@ -370,3 +370,10 @@
 - **Validators**: tsc, lint, build pass
 - **Commit hash**: `eef1c00221fcccabfafc6f6b9a201d56aaf871b4`
 - **Exact next phase**: video-jobs feature acceptance gate
+
+## video-jobs feature gate
+
+- **Proofs**: 44 pass, 0 fail at `3cb3324`, refreshed at `82373b1`
+- **Verifier**: FAIL then fix `82373b1` (`fix(video-jobs): keep list order, reject bad submits, and restore failed refreshes`)
+- **Gate**: `validate_verification.py video-jobs` exit 0
+- **Exact next phase**: final backend acceptance review

@@ -3,7 +3,7 @@
   "promote_threshold": 2,
   "window_days": 45,
   "quarantine_threshold": 2,
-  "next_id": 5,
+  "next_id": 9,
   "lessons": [
     {
       "id": "L-001",
@@ -76,6 +76,78 @@
       ],
       "created": "2026-12-23T22:06:21Z",
       "last_seen": "2026-12-23T22:06:21Z"
+    },
+    {
+      "id": "L-005",
+      "key": "weak_test::assert list order by identity and strictly newer timestamps not only a non decreasing timestamp comparison",
+      "text": "Assert list order by identity and strictly newer timestamps, not only a non-decreasing timestamp comparison",
+      "signal": "weak_test",
+      "scope": "video-jobs",
+      "status": "candidate",
+      "features": [
+        "video-jobs"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "JOB-08 (video-jobs)"
+      ],
+      "created": "2026-12-23T22:44:20Z",
+      "last_seen": "2026-12-23T22:44:20Z"
+    },
+    {
+      "id": "L-006",
+      "key": "weak_test::prove every contract status a write path can return including 400 422 and 503 not only the success path",
+      "text": "Prove every contract status a write path can return, including 400, 422, and 503, not only the success path",
+      "signal": "weak_test",
+      "scope": "video-jobs",
+      "status": "candidate",
+      "features": [
+        "video-jobs"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "JOB-19 (video-jobs)"
+      ],
+      "created": "2026-12-23T22:44:20Z",
+      "last_seen": "2026-12-23T22:44:20Z"
+    },
+    {
+      "id": "L-007",
+      "key": "weak_test::a failed refresh must restore every previously published artifact including after an earlier stage already replaced files",
+      "text": "A failed refresh must restore every previously published artifact, including after an earlier stage already replaced files",
+      "signal": "weak_test",
+      "scope": "video-jobs",
+      "status": "candidate",
+      "features": [
+        "video-jobs"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "JOB-16 (video-jobs)"
+      ],
+      "created": "2026-12-23T22:44:20Z",
+      "last_seen": "2026-12-23T22:44:20Z"
+    },
+    {
+      "id": "L-008",
+      "key": "weak_test::persist the contract error code that matches the cli failure not a generic internal error",
+      "text": "Persist the contract error code that matches the CLI failure, not a generic internal_error",
+      "signal": "weak_test",
+      "scope": "video-jobs",
+      "status": "candidate",
+      "features": [
+        "video-jobs"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "JOB-19 error.code (video-jobs)"
+      ],
+      "created": "2026-12-23T22:44:20Z",
+      "last_seen": "2026-12-23T22:44:20Z"
     }
   ]
 }

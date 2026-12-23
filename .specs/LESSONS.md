@@ -38,6 +38,30 @@ Seen once or not yet corroborated. Tracked, not trusted.
 - evidence: src/export/fonts.ts:10 (export)
 - last seen: 2026-12-23T22:06:21Z
 
+### L-005 - Assert list order by identity and strictly newer timestamps, not only a non-decreasing timestamp comparison
+- signal: `weak_test` · recurrence: 1 feature(s) · scope: `video-jobs` · harmful: 0
+- features: video-jobs
+- evidence: JOB-08 (video-jobs)
+- last seen: 2026-12-23T22:44:20Z
+
+### L-006 - Prove every contract status a write path can return, including 400, 422, and 503, not only the success path
+- signal: `weak_test` · recurrence: 1 feature(s) · scope: `video-jobs` · harmful: 0
+- features: video-jobs
+- evidence: JOB-19 (video-jobs)
+- last seen: 2026-12-23T22:44:20Z
+
+### L-007 - A failed refresh must restore every previously published artifact, including after an earlier stage already replaced files
+- signal: `weak_test` · recurrence: 1 feature(s) · scope: `video-jobs` · harmful: 0
+- features: video-jobs
+- evidence: JOB-16 (video-jobs)
+- last seen: 2026-12-23T22:44:20Z
+
+### L-008 - Persist the contract error code that matches the CLI failure, not a generic internal_error
+- signal: `weak_test` · recurrence: 1 feature(s) · scope: `video-jobs` · harmful: 0
+- features: video-jobs
+- evidence: JOB-19 error.code (video-jobs)
+- last seen: 2026-12-23T22:44:20Z
+
 ## Quarantined (failed when applied - ignore)
 
 A confirmed lesson that recurred alongside failure. Kept for the maintainer to review.
