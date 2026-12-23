@@ -1,6 +1,6 @@
 # recall proofs
 
-**HEAD**: f6c9703
+**HEAD**: 00579e4
 **Tree**: clean
 **Shell**: /bin/bash -o pipefail
 **Result**: 30 pass, 0 fail
@@ -43,19 +43,19 @@
 `Run recall` - exit 0
 
 ```
-    ✓ RECALL-04 accepts a quiz only with unique choices and a valid index (1 ms)
-    ✓ RECALL-05 stores card and quiz starts that equal a topic start
+    ✓ RECALL-04 accepts a quiz only with unique choices and a valid index
+    ✓ RECALL-05 stores card and quiz starts that equal a topic start (1 ms)
     ✓ RECALL-08 renders questions first and answers later
-    ✓ RECALL-19 stores flashcards with non-blank prompt and answer
+    ✓ RECALL-19 stores flashcards with non-blank prompt and answer (1 ms)
 
 PASS src/recall/batches.spec.ts
   batchTopics
     ✓ RECALL-15 keeps every topic once in pack order
-    ✓ RECALL-15 keeps a single topic larger than 12000 as its own batch
+    ✓ RECALL-15 keeps a single topic larger than 12000 as its own batch (1 ms)
 
 Test Suites: 5 passed, 5 total
 Tests:       36 passed, 36 total
 Snapshots:   0 total
-Time:        0.836 s, estimated 1 s
+Time:        0.862 s, estimated 1 s
 Ran all test suites matching /src\/recall/i.
 ```
