@@ -176,3 +176,12 @@
 - **Commit hash**: `5bcf9895cc2c12dd8f3a3daabc0eac1c56f36b9b`
 - **Fix commit**: `948b1f48644b7bdfa3a70bf9cbc8f5c37d4c2090`
 - **Exact next phase**: recall S1
+
+## recall S1
+
+- **Feature / phase**: recall S1
+- **Tasks completed**: Read pack, fake LLM, write cards, quizzes, Markdown. Requirements RECALL-01, RECALL-02, RECALL-03, RECALL-04, RECALL-05, RECALL-08, RECALL-19.
+- **Tests executed**: `npm test -- src/recall --verbose`: 7 passed; `npm test`: 143 passed
+- **Validators**: tsc, lint, build pass
+- **Commit hash**: pending
+- **Exact next phase**: recall S2
