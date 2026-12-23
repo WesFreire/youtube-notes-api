@@ -2,22 +2,30 @@ import { Inject, Injectable } from '@nestjs/common';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { APP_CONFIG, type AppConfig } from '../config/app-config';
-import { LLM_CLIENT, type LlmClient } from '../llm/llm-client';
+import {
+  LLM_CLIENT,
+  type LlmClient,
+  type LlmMessage,
+} from '../llm/llm-client';
 import { ArtifactStore } from '../storage/artifact.store';
 import {
   metadataDocumentSchema,
   transcriptDocumentSchema,
 } from '../ingest/models';
+import type { Snippet } from '../youtube/caption-client';
+import { chunkSnippets } from './chunks';
 import { renderMarkdown } from './markdown';
 import {
   chunkNotesSchema,
   packSummarySchema,
+  type PackSummary,
   type StudyPack,
   type Topic,
 } from './models';
 import {
   InvalidReply,
   parseReply,
+  retryMessages,
   summaryItems,
   summaryMessages,
   topicsMessages,
@@ -28,6 +36,8 @@ export type NotesResult = {
   warnings: string[];
   error_message: string | null;
 };
+
+class InvalidStudyNotes extends Error {}
 
 @Injectable()
 export class NotesService {
@@ -44,53 +54,102 @@ export class NotesService {
   ): Promise<NotesResult> {
     void sourceUrl;
     void refresh;
-    const transcript = transcriptDocumentSchema.parse(
-      JSON.parse(
-        await readFile(join(this.store.videoDir(videoId), 'transcript.json'), 'utf8'),
-      ),
-    );
-    const metadata = metadataDocumentSchema.parse(
-      JSON.parse(
-        await readFile(join(this.store.videoDir(videoId), 'metadata.json'), 'utf8'),
-      ),
-    );
+    try {
+      const transcript = transcriptDocumentSchema.parse(
+        JSON.parse(
+          await readFile(
+            join(this.store.videoDir(videoId), 'transcript.json'),
+            'utf8',
+          ),
+        ),
+      );
+      const metadata = metadataDocumentSchema.parse(
+        JSON.parse(
+          await readFile(
+            join(this.store.videoDir(videoId), 'metadata.json'),
+            'utf8',
+          ),
+        ),
+      );
 
-    const topicsReply = await this.llm.complete(
-      topicsMessages(transcript.snippets, transcript.language_code),
-    );
-    const chunk = parseReply(topicsReply, (data) => chunkNotesSchema.parse(data));
-    const starts = new Set(transcript.snippets.map((snippet) => snippet.start));
-    for (const topic of chunk.topics) {
-      if (!starts.has(topic.start)) {
-        throw new InvalidReply('topic start does not match a snippet start');
+      const topics: Topic[] = [];
+      for (const chunk of chunkSnippets(transcript.snippets)) {
+        const notes = await this.ask(
+          topicsMessages(chunk, transcript.language_code),
+          (data) => chunkNotesSchema.parse(data),
+          (parsed) => checkStarts(parsed.topics, chunk),
+        );
+        topics.push(...notes.topics);
+      }
+      topics.sort((a, b) => a.start - b.start);
+
+      const summary = await this.ask(
+        summaryMessages(summaryItems(topics), transcript.language_code),
+        (data) => packSummarySchema.parse(data),
+      );
+
+      const pack: StudyPack = {
+        video_id: videoId,
+        title: metadata.title,
+        source_url: metadata.source_url,
+        language_code: transcript.language_code,
+        summary: summary.summary,
+        takeaways: summary.takeaways,
+        topics,
+        flashcards: [],
+        quizzes: [],
+        model: this.config.model,
+      };
+      await this.store.publishNotes(pack, renderMarkdown(pack));
+      return { ok: true, warnings: [], error_message: null };
+    } catch (error) {
+      if (error instanceof InvalidStudyNotes) {
+        return {
+          ok: false,
+          warnings: [],
+          error_message: `The model returned invalid study notes for video ${videoId}`,
+        };
+      }
+      throw error;
+    }
+  }
+
+  private async ask<T>(
+    messages: LlmMessage[],
+    parse: (data: unknown) => T,
+    check?: (value: T) => void,
+  ): Promise<T> {
+    let current = messages;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const reply = await this.llm.complete(current);
+      try {
+        const parsed = parseReply(reply, parse);
+        check?.(parsed);
+        return parsed;
+      } catch (error) {
+        if (!(error instanceof InvalidReply) && !(error instanceof Error)) {
+          throw error;
+        }
+        const message = error instanceof Error ? error.message : String(error);
+        if (attempt === 1) {
+          throw new InvalidStudyNotes();
+        }
+        current = retryMessages(current, reply, message);
       }
     }
-    const topics = [...chunk.topics].sort((a, b) => a.start - b.start);
-
-    const summaryReply = await this.llm.complete(
-      summaryMessages(summaryItems(topics), transcript.language_code),
-    );
-    const summary = parseReply(summaryReply, (data) =>
-      packSummarySchema.parse(data),
-    );
-
-    const pack: StudyPack = {
-      video_id: videoId,
-      title: metadata.title,
-      source_url: metadata.source_url,
-      language_code: transcript.language_code,
-      summary: summary.summary,
-      takeaways: summary.takeaways,
-      topics,
-      flashcards: [],
-      quizzes: [],
-      model: this.config.model,
-    };
-    await this.store.publishNotes(pack, renderMarkdown(pack));
-    return { ok: true, warnings: [], error_message: null };
+    throw new InvalidStudyNotes();
   }
 }
 
-export function sortTopics(topics: Topic[]): Topic[] {
-  return [...topics].sort((a, b) => a.start - b.start);
+function checkStarts(topics: Topic[], snippets: Snippet[]): void {
+  const starts = new Set(snippets.map((snippet) => snippet.start));
+  for (const topic of topics) {
+    if (!starts.has(topic.start)) {
+      throw new InvalidReply(
+        `topic start ${topic.start} is not one of the bracketed values`,
+      );
+    }
+  }
 }
+
+export type { PackSummary };

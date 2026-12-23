@@ -145,6 +145,15 @@
 - **Tests executed**: `npm test -- src/notes src/llm --verbose`: 7 passed; `npm test`: 102 passed
 - **Validators**: `npx tsc --noEmit` pass; `npm run lint` pass; `npm run build` pass
 - **Acceptance criteria**: NOTE-01 through NOTE-05, NOTE-07, NOTE-24 verified by named tests
-- **Commit hash**: pending
+- **Commit hash**: `73c4f2e5d79e66ff58bd29986f503283b52c4193`
 - **Remaining issues**: none for S1
 - **Exact next phase**: study-notes S2
+
+## study-notes S2
+
+- **Feature / phase**: study-notes S2
+- **Tasks completed**: Language prompt, chunking, chunk-local starts, failed chunk, invalid reply retry. Requirements NOTE-06, NOTE-08, NOTE-09, NOTE-10, NOTE-11, NOTE-12, NOTE-21, NOTE-22.
+- **Tests executed**: `npm test -- src/notes src/llm`: 19 passed; `npm test`: 114 passed
+- **Validators**: tsc, lint, build pass
+- **Commit hash**: pending
+- **Exact next phase**: study-notes S3

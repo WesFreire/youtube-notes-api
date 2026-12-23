@@ -70,6 +70,21 @@ export function summaryMessages(
   ];
 }
 
+export function retryMessages(
+  previous: LlmMessage[],
+  reply: LlmReply,
+  error: string,
+): LlmMessage[] {
+  return [
+    ...previous,
+    { role: 'assistant', content: reply.content },
+    {
+      role: 'user',
+      content: `Your reply was invalid: ${error}. Reply again with only the corrected JSON.`,
+    },
+  ];
+}
+
 export function parseReply<T>(
   reply: LlmReply,
   parse: (data: unknown) => T,

@@ -132,10 +132,10 @@ Each test name starts with its requirement ID.
 ## Handoff
 
 - **Feature**: study-notes
-- **Phase / Slice**: S1 complete
-- **Completed**: platform; transcript-ingest; study-notes S1
+- **Phase / Slice**: S2 complete
+- **Completed**: platform; transcript-ingest; study-notes S1 and S2
 - **In-progress**: none
-- **Next step**: study-notes S2
+- **Next step**: study-notes S3
 - **Blockers**: none
 - **Uncommitted files**: none after S1 commit
 - **Branch**: main
