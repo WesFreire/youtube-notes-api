@@ -136,3 +136,15 @@
 - **Commit hash**: `41456e80264b112556f4875df06da2d9993c9138`
 - **Remaining issues**: none after verification fix `6383efd`
 - **Exact next phase**: study-notes S1
+
+## study-notes S1
+
+- **Feature / phase**: study-notes S1
+- **Tasks completed**: Read transcript, fake LLM, write pack and Markdown. Requirements NOTE-01, NOTE-02, NOTE-03, NOTE-04, NOTE-05, NOTE-07, NOTE-24.
+- **Files changed**: `package.json`, `package-lock.json`, `src/llm/`, `src/notes/`, `src/storage/artifact.store.ts`, `src/app.module.ts`, study-notes tasks, STATE, this progress file
+- **Tests executed**: `npm test -- src/notes src/llm --verbose`: 7 passed; `npm test`: 102 passed
+- **Validators**: `npx tsc --noEmit` pass; `npm run lint` pass; `npm run build` pass
+- **Acceptance criteria**: NOTE-01 through NOTE-05, NOTE-07, NOTE-24 verified by named tests
+- **Commit hash**: pending
+- **Remaining issues**: none for S1
+- **Exact next phase**: study-notes S2

@@ -141,4 +141,17 @@ export class ArtifactStore {
     }
     return { path: target, removedNotes };
   }
+
+  async publishNotes(
+    pack: { video_id: string },
+    markdown: string,
+  ): Promise<void> {
+    const directory = this.videoDir(pack.video_id);
+    await mkdir(directory, { recursive: true });
+    await writeFile(
+      join(directory, 'study_pack.json'),
+      `${JSON.stringify(pack, null, 2)}\n`,
+    );
+    await writeFile(join(directory, 'notes.md'), markdown);
+  }
 }
