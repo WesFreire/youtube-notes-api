@@ -292,3 +292,12 @@
 - **Validators**: tsc, lint, build pass
 - **Commit hash**: `54bc9df41f9c69ad70dae15d37b0c547999739d1`
 - **Exact next phase**: pdf-export S2
+
+## pdf-export S2
+
+- **Feature / phase**: pdf-export S2
+- **Tasks completed**: Timestamps, answer separation, no LLM, files unchanged. Requirements PDF-06, PDF-07, PDF-08, PDF-09.
+- **Tests executed**: `npm test -- src/export --verbose`: 9 passed
+- **Validators**: tsc, lint pass
+- **Commit hash**: pending
+- **Exact next phase**: pdf-export S3
