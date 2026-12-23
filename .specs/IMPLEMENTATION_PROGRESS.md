@@ -325,3 +325,12 @@
 - **Verifier**: FAIL then fix `1198035` (`fix(pdf-export): keep stored CJK punctuation in the PDF`)
 - **Gate**: `validate_verification.py pdf-export` exit 0
 - **Exact next phase**: video-jobs S1
+
+## video-jobs S1
+
+- **Feature / phase**: video-jobs S1
+- **Tasks completed**: POST URL returns 202, poll job, GET video after fake pipeline. Requirements JOB-01, JOB-02, JOB-03, JOB-04, JOB-36, JOB-37, JOB-40.
+- **Tests executed**: `npm test -- src/jobs src/videos test`: 25 passed; `npm test`: 202 passed
+- **Validators**: tsc, lint, build pass
+- **Commit hash**: pending
+- **Exact next phase**: video-jobs S2
