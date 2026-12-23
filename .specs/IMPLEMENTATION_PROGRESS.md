@@ -276,3 +276,10 @@
 - **Commit hash**: `e5021fe2044832d8b1cea3b2e20d256a176ba5fe`
 - **Remaining issues**: recall feature acceptance gate
 - **Exact next phase**: recall feature acceptance gate
+
+## recall feature gate
+
+- **Proofs**: 30 pass, 0 fail at `f6c9703`, refreshed at `05d7a93`
+- **Verifier**: FAIL then fix `f6c9703` (`fix(recall): reject stored quizzes with a bad correct_index`)
+- **Gate**: `validate_verification.py recall` exit 0
+- **Exact next phase**: pdf-export S1

@@ -131,11 +131,11 @@ Each test name starts with its requirement ID.
 
 ## Handoff
 
-- **Feature**: recall
-- **Phase / Slice**: S4 complete, feature gate pending
-- **Completed**: platform; transcript-ingest; study-notes; recall S1–S4
+- **Feature**: pdf-export
+- **Phase / Slice**: recall accepted; pdf-export not started
+- **Completed**: platform; transcript-ingest; study-notes; recall
 - **In-progress**: none
-- **Next step**: recall feature acceptance gate
+- **Next step**: pdf-export S1
 - **Blockers**: none
-- **Uncommitted files**: none after S4 commit
+- **Uncommitted files**: untracked pdf-export and video-jobs specs
 - **Branch**: main

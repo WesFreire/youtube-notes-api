@@ -3,7 +3,7 @@
   "promote_threshold": 2,
   "window_days": 45,
   "quarantine_threshold": 2,
-  "next_id": 3,
+  "next_id": 4,
   "lessons": [
     {
       "id": "L-001",
@@ -40,6 +40,24 @@
       ],
       "created": "2026-12-23T20:19:25Z",
       "last_seen": "2026-12-23T20:19:25Z"
+    },
+    {
+      "id": "L-003",
+      "key": "weak_test::validate stored quiz choice uniqueness and correct index range when reading a pack not only when accepting a model reply",
+      "text": "Validate stored quiz choice uniqueness and correct_index range when reading a pack, not only when accepting a model reply",
+      "signal": "weak_test",
+      "scope": "recall",
+      "status": "candidate",
+      "features": [
+        "recall"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "src/notes/models.ts:40 (recall)"
+      ],
+      "created": "2026-12-23T21:26:48Z",
+      "last_seen": "2026-12-23T21:26:48Z"
     }
   ]
 }

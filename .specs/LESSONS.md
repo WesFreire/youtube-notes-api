@@ -26,6 +26,12 @@ Seen once or not yet corroborated. Tracked, not trusted.
 - evidence: src/llm/openai.adapter.ts:57 (llm)
 - last seen: 2026-12-23T20:19:25Z
 
+### L-003 - Validate stored quiz choice uniqueness and correct_index range when reading a pack, not only when accepting a model reply
+- signal: `weak_test` · recurrence: 1 feature(s) · scope: `recall` · harmful: 0
+- features: recall
+- evidence: src/notes/models.ts:40 (recall)
+- last seen: 2026-12-23T21:26:48Z
+
 ## Quarantined (failed when applied - ignore)
 
 A confirmed lesson that recurred alongside failure. Kept for the maintainer to review.
