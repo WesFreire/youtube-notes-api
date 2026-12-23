@@ -290,5 +290,5 @@
 - **Tasks completed**: Render A4 PDF from a complete pack. Requirements PDF-01, PDF-02, PDF-03, PDF-04, PDF-05.
 - **Tests executed**: `npm test -- src/export --verbose`: 5 passed; `npm test`: 177 passed
 - **Validators**: tsc, lint, build pass
-- **Commit hash**: pending
+- **Commit hash**: `54bc9df41f9c69ad70dae15d37b0c547999739d1`
 - **Exact next phase**: pdf-export S2
