@@ -40,7 +40,7 @@
 - **Trade-off**: The operator must not expose the service publicly without a later auth feature.
 - **Scope**: all HTTP routes.
 - **Date**: 2026-12-23
-- **Status**: active
+- **Status**: superseded by AD-015
 
 ### AD-006
 - **Decision**: The caption adapter lists tracks, selects with the CLI `select_track` rule, then fetches the track that matches both `language_code` and `is_generated`. It does not use `fetchTranscript({ lang })` as the selector. Track URLs come from InnerTube player JSON captured through `playerFetch`. The hook clones the player `Response`, parses the clone, and returns the original `Response` with an unread body so the library can still call `json()`. If INGEST-SPIKE shows that clone path or selected-track download fails, switch to `youtubei.js` before ingest coding.
@@ -114,6 +114,14 @@
 - **Date**: 2026-12-23
 - **Status**: active
 
+### AD-015
+- **Decision**: The API requires authentication. Email/password accounts, HS256 access JWTs, hashed rotating refresh cookies, and per-user video/job/artifact ownership. Health and Swagger stay public. Unowned pre-auth rows stay on disk with `user_id` NULL and are never served.
+- **Reason**: User approved the authentication spec on 2026-12-24: "Approve the spec including these defaults (Recommended)". Q1 per-user copies; Q2 hide legacy; Q3 open registration; Q4 15 min / 14 day.
+- **Trade-off**: Two users submitting the same YouTube URL each pay YouTube and LLM cost. Existing JOB tests must send a Bearer token. `AUTH_JWT_SECRET` is required to listen.
+- **Scope**: all HTTP routes except `/health/*` and `/docs*`; SQLite `videos` and `jobs`; `DATA_DIR/users/<user_id>/<video_id>/`.
+- **Date**: 2026-12-24
+- **Status**: active
+
 ## Testing
 
 > Commands do not exist until the platform feature creates them. Confirmed with tasks approval 2026-12-23.
@@ -131,11 +139,11 @@ Each test name starts with its requirement ID.
 
 ## Handoff
 
-- **Feature**: video-jobs
-- **Phase / Slice**: video-jobs accepted
-- **Completed**: platform; transcript-ingest; study-notes; recall; pdf-export; video-jobs
-- **In-progress**: none
-- **Next step**: final backend acceptance review
+- **Feature**: auth
+- **Phase / Slice**: Execute S1 complete; next S2
+- **Completed**: platform; transcript-ingest; study-notes; recall; pdf-export; video-jobs; auth S1
+- **In-progress**: auth S2 login, refresh, logout, cookies
+- **Next step**: implement S2
 - **Blockers**: none
-- **Uncommitted files**: lessons and progress docs after the video-jobs gate
+- **Uncommitted files**: none after S1 commit
 - **Branch**: main

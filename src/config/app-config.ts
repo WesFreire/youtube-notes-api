@@ -9,6 +9,10 @@ export const LOG_LEVELS = [
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
+export const ACCESS_TTL_SEC = 900;
+export const REFRESH_TTL_SEC = 1_209_600;
+export const REFRESH_GRACE_MS = 10_000;
+
 export type AppConfig = {
   port: number;
   dataDir: string;
@@ -18,6 +22,10 @@ export type AppConfig = {
   language: string | undefined;
   jobConcurrency: number;
   logLevel: LogLevel;
+  jwtSecret: string;
+  cookiePath: string;
+  cookieSecure: boolean;
+  allowedOrigins: string[];
 };
 
 export const APP_CONFIG = 'APP_CONFIG';

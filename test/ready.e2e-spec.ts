@@ -51,6 +51,7 @@ describe('health ready', () => {
     const config = loadConfig({
       PORT: '3000',
       DATA_DIR: dataDir,
+      AUTH_JWT_SECRET: 'test-jwt-secret-must-be-32chars!',
     });
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule.forRoot(config)],
@@ -91,6 +92,7 @@ describe('health ready process', () => {
     delete env.OPENAI_API_KEY;
     env.PORT = String(port);
     env.DATA_DIR = dataDir;
+    env.AUTH_JWT_SECRET = 'test-jwt-secret-must-be-32chars!';
 
     const child: ChildProcess = spawn(
       process.execPath,

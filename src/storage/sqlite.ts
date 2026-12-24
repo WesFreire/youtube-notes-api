@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { copyFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
@@ -7,6 +8,7 @@ export type StageName = 'ingest' | 'notes' | 'recall' | 'export';
 
 export type JobRow = {
   id: string;
+  user_id: string | null;
   video_id: string;
   source_url: string;
   status: JobStatus;
@@ -23,6 +25,7 @@ export type JobRow = {
 };
 
 export type VideoRow = {
+  user_id: string | null;
   video_id: string;
   source_url: string;
   title: string | null;
@@ -47,9 +50,16 @@ export class SqliteIndex {
 
   get db(): Database.Database {
     if (this.database === undefined) {
-      this.database = new Database(join(this.dataDir, 'youtube-notes.sqlite'));
-      this.database.pragma('journal_mode = WAL');
-      this.migrate(this.database);
+      const path = join(this.dataDir, 'youtube-notes.sqlite');
+      const handle = new Database(path);
+      handle.pragma('journal_mode = WAL');
+      try {
+        this.migrate(handle);
+      } catch (error) {
+        handle.close();
+        throw error;
+      }
+      this.database = handle;
     }
     return this.database;
   }
@@ -69,6 +79,7 @@ export class SqliteIndex {
   }
 
   private migrate(db: Database.Database): void {
+    this.backupIfNeeded();
     db.exec(`
       CREATE TABLE IF NOT EXISTS videos (
         video_id TEXT PRIMARY KEY,
@@ -105,6 +116,59 @@ export class SqliteIndex {
       );
       CREATE UNIQUE INDEX IF NOT EXISTS jobs_one_active
         ON jobs(video_id) WHERE status IN ('queued', 'running');
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS sessions (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (user_id) REFERENCES users(id)
+      );
+      CREATE TABLE IF NOT EXISTS session_tokens (
+        token_hash TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        rotated_at TEXT,
+        grace_until TEXT,
+        grace_access_jwt TEXT,
+        FOREIGN KEY (session_id) REFERENCES sessions(id)
+      );
     `);
+    this.addColumnIfMissing(db, 'videos', 'user_id', 'TEXT');
+    this.addColumnIfMissing(db, 'jobs', 'user_id', 'TEXT');
+  }
+
+  private addColumnIfMissing(
+    db: Database.Database,
+    table: string,
+    column: string,
+    type: string,
+  ): void {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{
+      name: string;
+    }>;
+    if (cols.some((col) => col.name === column)) {
+      return;
+    }
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
+
+  private backupIfNeeded(): void {
+    const main = join(this.dataDir, 'youtube-notes.sqlite');
+    const backup = join(this.dataDir, 'youtube-notes.sqlite.pre-auth');
+    if (!existsSync(main) || existsSync(backup)) {
+      return;
+    }
+    copyFileSync(main, backup);
+    for (const suffix of ['-wal', '-shm']) {
+      const extra = `${main}${suffix}`;
+      if (existsSync(extra)) {
+        copyFileSync(extra, `${backup}${suffix}`);
+      }
+    }
   }
 }

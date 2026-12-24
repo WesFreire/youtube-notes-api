@@ -138,6 +138,7 @@ Do not introduce a generic repository layer, event bus, or CQRS. The video direc
 | --- | --- | --- | --- |
 | `PORT` | no | `3000` | HTTP port |
 | `DATA_DIR` | no | `./data` | Artifact root and SQLite file parent |
+| `AUTH_JWT_SECRET` | yes to listen | none | HS256 secret, at least 32 characters |
 | `YOUTUBE_NOTES_MODEL` | yes for generation | none | Model name |
 | `OPENAI_API_KEY` | yes for generation cache miss | none | Provider key |
 | `OPENAI_BASE_URL` | no | OpenAI default | Compatible endpoint |

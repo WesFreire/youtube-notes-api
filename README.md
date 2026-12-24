@@ -20,6 +20,7 @@ npm install
 Create `.env` in this directory. The file is gitignored. Boot loads `.env` from the working directory and does not override a non-empty process value.
 
 ```bash
+AUTH_JWT_SECRET=replace-with-at-least-32-characters
 YOUTUBE_NOTES_MODEL=your-model-name
 OPENAI_API_KEY=your-api-key
 ```
@@ -28,6 +29,7 @@ OPENAI_API_KEY=your-api-key
 
 | Variable | Required | Default | Meaning |
 | --- | --- | --- | --- |
+| `AUTH_JWT_SECRET` | yes to listen | none | HS256 secret, at least 32 characters |
 | `YOUTUBE_NOTES_MODEL` | yes for generation | none | Chat model name |
 | `OPENAI_API_KEY` | yes for a generation cache miss | none | Provider key. Local servers such as Ollama accept any non-empty value |
 | `OPENAI_BASE_URL` | no | OpenAI default | OpenAI-compatible endpoint |
@@ -37,7 +39,7 @@ OPENAI_API_KEY=your-api-key
 | `JOB_CONCURRENCY` | no | `1` | Parallel pipelines |
 | `LOG_LEVEL` | no | `info` | Log level |
 
-The process can listen without a model or key. A generation job then fails until those values are set. Restart the API after changing `.env`.
+The process can listen without a model or key. It cannot listen without `AUTH_JWT_SECRET`. A generation job then fails until those values are set. Restart the API after changing `.env`.
 
 ## Run
 
@@ -64,6 +66,7 @@ Main routes live under `/v1`. Submit a video with `POST /v1/videos` and `{ "url"
 ```bash
 docker build -t youtube-notes-api .
 docker run --rm -p 3000:3000 -v youtube-notes-data:/data \
+  -e AUTH_JWT_SECRET \
   -e YOUTUBE_NOTES_MODEL \
   -e OPENAI_API_KEY \
   -e OPENAI_BASE_URL \

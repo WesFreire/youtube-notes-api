@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const ROOT = join(__dirname, '..');
+const TEST_JWT_SECRET = 'test-jwt-secret-must-be-32chars!';
 
 function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -31,9 +32,14 @@ function isolatedEnv(
     'YOUTUBE_NOTES_LANGUAGE',
     'JOB_CONCURRENCY',
     'LOG_LEVEL',
+    'AUTH_JWT_SECRET',
+    'AUTH_COOKIE_PATH',
+    'AUTH_COOKIE_SECURE',
+    'AUTH_ALLOWED_ORIGINS',
   ]) {
     delete env[key];
   }
+  env.AUTH_JWT_SECRET = TEST_JWT_SECRET;
   for (const [key, value] of Object.entries(overrides)) {
     if (value === undefined) {
       delete env[key];
@@ -234,6 +240,20 @@ describe('process boot', () => {
     } finally {
       await stop(child);
     }
+  });
+
+  it('AUTH-53 refuses to listen when AUTH_JWT_SECRET is unset', async () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'auth-53-'));
+    const child = startApp(
+      cwd,
+      isolatedEnv({
+        PORT: String(await getFreePort()),
+        DATA_DIR: join(cwd, 'data'),
+        AUTH_JWT_SECRET: undefined,
+      }),
+    );
+    const code = await waitForExit(child);
+    expect(code).not.toBe(0);
   });
 
   it('PLAT-12 listens when YOUTUBE_NOTES_MODEL and OPENAI_API_KEY are unset', async () => {

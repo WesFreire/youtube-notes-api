@@ -59,6 +59,7 @@ describe('docker image', () => {
           `-v ${dataDir}:/data`,
           `-e PORT=3000`,
           `-e DATA_DIR=/data`,
+          `-e AUTH_JWT_SECRET=test-jwt-secret-must-be-32chars!`,
           IMAGE,
         ].join(' '),
         { stdio: 'pipe' },

@@ -8,6 +8,7 @@ import { HealthModule } from './health/health.module';
 import { IngestModule } from './ingest/ingest.module';
 import { NotesModule } from './notes/notes.module';
 import { ExportModule } from './export/export.module';
+import { AuthModule } from './auth/auth.module';
 import { JobsModule } from './jobs/jobs.module';
 import { RecallModule } from './recall/recall.module';
 
@@ -22,6 +23,7 @@ export class AppModule {
         }),
         ConfigModule.forRoot(config),
         HealthModule,
+        AuthModule,
         IngestModule,
         NotesModule,
         RecallModule,

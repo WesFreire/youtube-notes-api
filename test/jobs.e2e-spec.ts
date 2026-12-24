@@ -115,6 +115,7 @@ describe('video jobs S1', () => {
     const config = loadConfig({
       PORT: '3000',
       DATA_DIR: dataDir,
+      AUTH_JWT_SECRET: 'test-jwt-secret-must-be-32chars!',
       YOUTUBE_NOTES_MODEL: 'test-model',
       OPENAI_API_KEY: 'k',
     });

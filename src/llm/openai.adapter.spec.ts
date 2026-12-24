@@ -12,6 +12,10 @@ describe('OpenAICompatibleClient', () => {
       language: undefined,
       jobConcurrency: 1,
       logLevel: 'info',
+      jwtSecret: 'test-jwt-secret-must-be-32chars!',
+      cookiePath: '/backend',
+      cookieSecure: false,
+      allowedOrigins: ['http://127.0.0.1:3001'],
     });
     expect(
       (client as unknown as { client: { baseURL: string } }).client.baseURL,

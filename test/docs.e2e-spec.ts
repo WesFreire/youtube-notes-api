@@ -16,6 +16,7 @@ describe('openapi docs', () => {
     const config = loadConfig({
       PORT: '3000',
       DATA_DIR: dataDir,
+      AUTH_JWT_SECRET: 'test-jwt-secret-must-be-32chars!',
     });
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule.forRoot(config)],
