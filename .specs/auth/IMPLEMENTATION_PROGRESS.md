@@ -2,7 +2,7 @@
 
 ## Current phase
 
-Execute S2 complete. Next: S3 JWT on video/job routes and two-user isolation.
+Execute S3 complete. Next: S4 per-user artifact paths, cache isolation, and legacy hide.
 
 ## Inspection (2026-12-24)
 
@@ -28,6 +28,15 @@ Execute S2 complete. Next: S3 JWT on video/job routes and two-user isolation.
 - jsonwebtoken HS256 (not @nestjs/jwt 12, which is ESM-only). Cookie header parsed without the ESM `cookie` package.
 - Revocation commits before the 401 is thrown so SQLite does not roll it back.
 
+## S3 (2026-12-24)
+
+- JwtAuthGuard on every video and job route. Health and docs stay public.
+- JobsService scopes list, get, submit, refresh, and artifacts with `WHERE user_id = ?`.
+- Foreign ids return 404, not 403. Body `user_id` is ignored.
+- Two real users in `test/auth.ownership.e2e-spec.ts` (AUTH-26..32, AUTH-38, AUTH-40).
+- HTTP reconcile still scans leftover `DATA_DIR/<video_id>/` so JOB-08/JOB-26 pass. AUTH-39/42 stop that in S4.
+- JwtAuthGuard returns 503 `not_ready` when SQLite cannot open (JOB-19/JOB-30).
+
 ## Exact next phase
 
-S3: JWT on video/job routes, two-user isolation, ignore body user_id, invalid video id.
+S4: Per-user artifact paths, job runner ownership, same-user cache, legacy hide, schema rebuild so two users can share a YouTube id.

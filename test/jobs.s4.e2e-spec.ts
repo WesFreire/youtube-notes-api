@@ -3,9 +3,9 @@ import { Test } from '@nestjs/testing';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { loadConfig } from '../src/config/load-config';
+import { authed, createAuthedUser } from './auth-env';
 import { LlmFailed } from '../src/llm/llm-errors';
 import { LLM_CLIENT, type LlmClient, type LlmMessage } from '../src/llm/llm-client';
 import {
@@ -114,10 +114,11 @@ function fakeLlm(
 
 async function waitForJob(
   app: INestApplication,
+  token: string,
   jobId: string,
 ): Promise<Record<string, unknown>> {
   for (let i = 0; i < 80; i += 1) {
-    const response = await request(app.getHttpServer()).get(`/v1/jobs/${jobId}`);
+    const response = await authed(app, token).get(`/v1/jobs/${jobId}`);
     const job = response.body.job as { status: string };
     if (job.status === 'succeeded' || job.status === 'failed') {
       return response.body.job as Record<string, unknown>;
@@ -132,7 +133,7 @@ async function boot(options: {
   generated?: boolean;
   failAfter?: number;
   llmDelayMs?: number;
-} = {}): Promise<{ app: INestApplication; dataDir: string; llm: LlmClient & { calls: number } }> {
+} = {}): Promise<{ app: INestApplication; dataDir: string; llm: LlmClient & { calls: number }; token: string }> {
   const dataDir = mkdtempSync(join(tmpdir(), 'jobs-s4-'));
   const llm = fakeLlm(options.failAfter, options.llmDelayMs);
   const config = loadConfig({
@@ -156,26 +157,27 @@ async function boot(options: {
     .compile();
   const app = moduleRef.createNestApplication();
   await app.init();
-  return { app, dataDir, llm };
+  const { token } = await createAuthedUser(app);
+  return { app, dataDir, llm, token };
 }
 
-async function ready(app: INestApplication): Promise<void> {
-  const submitted = await request(app.getHttpServer())
+async function ready(app: INestApplication, token: string): Promise<void> {
+  const submitted = await authed(app, token)
     .post('/v1/videos')
     .send({ url: WATCH_URL, refresh: false });
-  await waitForJob(app, submitted.body.job.id as string);
+  await waitForJob(app, token, submitted.body.job.id as string);
 }
 
 describe('video jobs S4', () => {
   it('JOB-15 regenerates notes and drops recall and PDF', async () => {
-    const { app, dataDir } = await boot();
-    await ready(app);
-    const refresh = await request(app.getHttpServer())
+    const { app, dataDir, token } = await boot();
+    await ready(app, token);
+    const refresh = await authed(app, token)
       .post(`/v1/videos/${VIDEO_ID}/refresh`)
       .send({ stage: 'notes' });
     expect(refresh.status).toBe(202);
     expect(refresh.body.job.refresh_stage).toBe('notes');
-    const job = await waitForJob(app, refresh.body.job.id as string);
+    const job = await waitForJob(app, token, refresh.body.job.id as string);
     expect(job.status).toBe('succeeded');
     expect(existsSync(join(dataDir, VIDEO_ID, 'study_pack.json'))).toBe(true);
     expect(existsSync(join(dataDir, VIDEO_ID, 'recall.md'))).toBe(false);
@@ -184,17 +186,17 @@ describe('video jobs S4', () => {
   });
 
   it('JOB-16 keeps previous artifacts when a refresh job fails', async () => {
-    const { app, dataDir, llm } = await boot();
-    await ready(app);
+    const { app, dataDir, llm, token } = await boot();
+    await ready(app, token);
     const beforePack = readFileSync(join(dataDir, VIDEO_ID, 'study_pack.json'));
     const beforePdf = readFileSync(join(dataDir, VIDEO_ID, 'study.pdf'));
     llm.complete = async () => {
       throw new LlmFailed('refresh exploded');
     };
-    const refresh = await request(app.getHttpServer())
+    const refresh = await authed(app, token)
       .post(`/v1/videos/${VIDEO_ID}/refresh`)
       .send({ stage: 'notes' });
-    const job = await waitForJob(app, refresh.body.job.id as string);
+    const job = await waitForJob(app, token, refresh.body.job.id as string);
     expect(job.status).toBe('failed');
     expect(readFileSync(join(dataDir, VIDEO_ID, 'study_pack.json'))).toEqual(
       beforePack,
@@ -204,11 +206,11 @@ describe('video jobs S4', () => {
   });
 
   it('JOB-17 marks the job failed with the CLI error message', async () => {
-    const { app } = await boot({ failAfter: 0 });
-    const submitted = await request(app.getHttpServer())
+    const { app, token } = await boot({ failAfter: 0 });
+    const submitted = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: false });
-    const job = await waitForJob(app, submitted.body.job.id as string);
+    const job = await waitForJob(app, token, submitted.body.job.id as string);
     expect(job.status).toBe('failed');
     expect((job.error as { message: string }).message).toBe(
       'The model provider returned an error: refresh exploded',
@@ -218,16 +220,16 @@ describe('video jobs S4', () => {
   });
 
   it('JOB-18 records the auto-generated captions warning', async () => {
-    const { app } = await boot({ generated: true });
-    const submitted = await request(app.getHttpServer())
+    const { app, token } = await boot({ generated: true });
+    const submitted = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: false });
-    const job = await waitForJob(app, submitted.body.job.id as string);
+    const job = await waitForJob(app, token, submitted.body.job.id as string);
     expect(job.status).toBe('succeeded');
     expect(job.warnings).toContain(
       `Warning: captions for ${VIDEO_ID} are auto-generated`,
     );
-    const video = await request(app.getHttpServer()).get(`/v1/videos/${VIDEO_ID}`);
+    const video = await authed(app, token).get(`/v1/videos/${VIDEO_ID}`);
     expect(video.body.video.warnings).toContain(
       `Warning: captions for ${VIDEO_ID} are auto-generated`,
     );
@@ -235,16 +237,16 @@ describe('video jobs S4', () => {
   });
 
   it('JOB-19 implements the contract list, transcript, markdown, and refresh paths', async () => {
-    const { app } = await boot();
-    await ready(app);
-    const list = await request(app.getHttpServer()).get('/v1/videos');
-    const transcript = await request(app.getHttpServer()).get(
+    const { app, token } = await boot();
+    await ready(app, token);
+    const list = await authed(app, token).get('/v1/videos');
+    const transcript = await authed(app, token).get(
       `/v1/videos/${VIDEO_ID}/transcript`,
     );
-    const notesMd = await request(app.getHttpServer()).get(
+    const notesMd = await authed(app, token).get(
       `/v1/videos/${VIDEO_ID}/notes.md`,
     );
-    const recallMd = await request(app.getHttpServer()).get(
+    const recallMd = await authed(app, token).get(
       `/v1/videos/${VIDEO_ID}/recall.md`,
     );
     expect(list.status).toBe(200);
@@ -257,57 +259,57 @@ describe('video jobs S4', () => {
   });
 
   it('JOB-21 accepts refresh true and reruns ingest through export', async () => {
-    const { app } = await boot();
-    await ready(app);
-    const refresh = await request(app.getHttpServer())
+    const { app, token } = await boot();
+    await ready(app, token);
+    const refresh = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: true });
     expect(refresh.status).toBe(202);
     expect(refresh.body.job.refresh_stage).toBe('all');
-    const job = await waitForJob(app, refresh.body.job.id as string);
+    const job = await waitForJob(app, token, refresh.body.job.id as string);
     expect(job.status).toBe('succeeded');
     await app.close();
   });
 
   it('JOB-29 leaves the video incomplete after a notes refresh', async () => {
-    const { app } = await boot();
-    await ready(app);
-    const refresh = await request(app.getHttpServer())
+    const { app, token } = await boot();
+    await ready(app, token);
+    const refresh = await authed(app, token)
       .post(`/v1/videos/${VIDEO_ID}/refresh`)
       .send({ stage: 'notes' });
-    await waitForJob(app, refresh.body.job.id as string);
-    const video = await request(app.getHttpServer()).get(`/v1/videos/${VIDEO_ID}`);
+    await waitForJob(app, token, refresh.body.job.id as string);
+    const video = await authed(app, token).get(`/v1/videos/${VIDEO_ID}`);
     expect(video.body.video.status).toBe('incomplete');
     expect(video.body.video.artifacts.pdf).toBe(false);
     await app.close();
   });
 
   it('JOB-31 returns the existing refresh job when stage and language match', async () => {
-    const { app } = await boot({ llmDelayMs: 400 });
-    await ready(app);
-    const first = await request(app.getHttpServer())
+    const { app, token } = await boot({ llmDelayMs: 400 });
+    await ready(app, token);
+    const first = await authed(app, token)
       .post(`/v1/videos/${VIDEO_ID}/refresh`)
       .send({ stage: 'notes' });
-    const second = await request(app.getHttpServer())
+    const second = await authed(app, token)
       .post(`/v1/videos/${VIDEO_ID}/refresh`)
       .send({ stage: 'notes' });
     expect(second.status).toBe(202);
     expect(second.body.job.id).toBe(first.body.job.id);
-    await waitForJob(app, first.body.job.id as string);
+    await waitForJob(app, token, first.body.job.id as string);
     await app.close();
   });
 
   it('JOB-32 returns 409 when an in-flight refresh stage or language differs', async () => {
-    const { app } = await boot({ llmDelayMs: 400 });
-    await ready(app);
-    const first = await request(app.getHttpServer())
+    const { app, token } = await boot({ llmDelayMs: 400 });
+    await ready(app, token);
+    const first = await authed(app, token)
       .post(`/v1/videos/${VIDEO_ID}/refresh`)
       .send({ stage: 'notes' });
-    const second = await request(app.getHttpServer())
+    const second = await authed(app, token)
       .post(`/v1/videos/${VIDEO_ID}/refresh`)
       .send({ stage: 'recall' });
     expect(second.status).toBe(409);
-    await waitForJob(app, first.body.job.id as string);
+    await waitForJob(app, token, first.body.job.id as string);
     await app.close();
   });
 });

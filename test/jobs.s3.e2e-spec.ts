@@ -9,9 +9,9 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { loadConfig } from '../src/config/load-config';
+import { authed, createAuthedUser } from './auth-env';
 import { LLM_CLIENT, type LlmClient, type LlmMessage } from '../src/llm/llm-client';
 import {
   CAPTION_CLIENT,
@@ -99,9 +99,9 @@ function fakeLlm(): LlmClient {
   };
 }
 
-async function waitForJob(app: INestApplication, jobId: string): Promise<void> {
+async function waitForJob(app: INestApplication, token: string, jobId: string): Promise<void> {
   for (let i = 0; i < 80; i += 1) {
-    const response = await request(app.getHttpServer()).get(`/v1/jobs/${jobId}`);
+    const response = await authed(app, token).get(`/v1/jobs/${jobId}`);
     const status = (response.body.job as { status: string }).status;
     if (status === 'succeeded' || status === 'failed') {
       return;
@@ -114,6 +114,7 @@ async function waitForJob(app: INestApplication, jobId: string): Promise<void> {
 async function boot(delayMs = 0): Promise<{
   app: INestApplication;
   dataDir: string;
+  token: string;
 }> {
   const dataDir = mkdtempSync(join(tmpdir(), 'jobs-s3-'));
   const config = loadConfig({
@@ -137,21 +138,25 @@ async function boot(delayMs = 0): Promise<{
     .compile();
   const app = moduleRef.createNestApplication();
   await app.init();
-  return { app, dataDir };
+  const { token } = await createAuthedUser(app);
+  return { app, dataDir, token };
 }
 
-async function readyVideo(app: INestApplication): Promise<void> {
-  const submitted = await request(app.getHttpServer())
+async function readyVideo(
+  app: INestApplication,
+  token: string,
+): Promise<void> {
+  const submitted = await authed(app, token)
     .post('/v1/videos')
     .send({ url: WATCH_URL, refresh: false });
-  await waitForJob(app, submitted.body.job.id as string);
+  await waitForJob(app, token, submitted.body.job.id as string);
 }
 
 describe('video jobs S3', () => {
   it('JOB-09 returns notes fields and Markdown when notes exist', async () => {
-    const { app } = await boot();
-    await readyVideo(app);
-    const response = await request(app.getHttpServer()).get(
+    const { app, token } = await boot();
+    await readyVideo(app, token);
+    const response = await authed(app, token).get(
       `/v1/videos/${VIDEO_ID}/notes`,
     );
     expect(response.status).toBe(200);
@@ -161,9 +166,9 @@ describe('video jobs S3', () => {
   });
 
   it('JOB-10 returns flashcards, quizzes, and Markdown when recall exists', async () => {
-    const { app } = await boot();
-    await readyVideo(app);
-    const response = await request(app.getHttpServer()).get(
+    const { app, token } = await boot();
+    await readyVideo(app, token);
+    const response = await authed(app, token).get(
       `/v1/videos/${VIDEO_ID}/recall`,
     );
     expect(response.status).toBe(200);
@@ -174,16 +179,16 @@ describe('video jobs S3', () => {
   });
 
   it('JOB-11 returns 409 while processing and 404 after a job ends without notes', async () => {
-    const { app } = await boot(400);
-    const submitted = await request(app.getHttpServer())
+    const { app, token } = await boot(400);
+    const submitted = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: false });
-    const busy = await request(app.getHttpServer()).get(
+    const busy = await authed(app, token).get(
       `/v1/videos/${VIDEO_ID}/notes`,
     );
     expect(busy.status).toBe(409);
-    await waitForJob(app, submitted.body.job.id as string);
-    const missing = await request(app.getHttpServer()).get(
+    await waitForJob(app, token, submitted.body.job.id as string);
+    const missing = await authed(app, token).get(
       '/v1/videos/zzzzzzzzzzz/notes',
     );
     expect(missing.status).toBe(404);
@@ -191,9 +196,9 @@ describe('video jobs S3', () => {
   });
 
   it('JOB-14 returns application/pdf starting with %PDF', async () => {
-    const { app } = await boot();
-    await readyVideo(app);
-    const response = await request(app.getHttpServer())
+    const { app, token } = await boot();
+    await readyVideo(app, token);
+    const response = await authed(app, token)
       .get(`/v1/videos/${VIDEO_ID}/pdf`)
       .buffer(true)
       .parse((res, callback) => {
@@ -212,8 +217,8 @@ describe('video jobs S3', () => {
   });
 
   it('JOB-23 returns 409 for artifact GETs while a job is active', async () => {
-    const { app } = await boot(400);
-    const submitted = await request(app.getHttpServer())
+    const { app, token } = await boot(400);
+    const submitted = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: false });
     for (const path of [
@@ -224,24 +229,24 @@ describe('video jobs S3', () => {
       'notes.md',
       'recall.md',
     ]) {
-      const response = await request(app.getHttpServer()).get(
+      const response = await authed(app, token).get(
         `/v1/videos/${VIDEO_ID}/${path}`,
       );
       expect(response.status).toBe(409);
     }
-    await waitForJob(app, submitted.body.job.id as string);
+    await waitForJob(app, token, submitted.body.job.id as string);
     await app.close();
   });
 
   it('JOB-33 repairs missing notes and recall Markdown from a valid pack', async () => {
-    const { app, dataDir } = await boot();
-    await readyVideo(app);
+    const { app, dataDir, token } = await boot();
+    await readyVideo(app, token);
     unlinkSync(join(dataDir, VIDEO_ID, 'notes.md'));
     unlinkSync(join(dataDir, VIDEO_ID, 'recall.md'));
-    const notes = await request(app.getHttpServer()).get(
+    const notes = await authed(app, token).get(
       `/v1/videos/${VIDEO_ID}/notes.md`,
     );
-    const recall = await request(app.getHttpServer()).get(
+    const recall = await authed(app, token).get(
       `/v1/videos/${VIDEO_ID}/recall.md`,
     );
     expect(notes.status).toBe(200);
@@ -253,9 +258,9 @@ describe('video jobs S3', () => {
   });
 
   it('JOB-39 returns the published PDF, 422 for an unexportable pack, and 404 when recall is missing', async () => {
-    const { app, dataDir } = await boot();
-    await readyVideo(app);
-    const ok = await request(app.getHttpServer()).get(
+    const { app, dataDir, token } = await boot();
+    await readyVideo(app, token);
+    const ok = await authed(app, token).get(
       `/v1/videos/${VIDEO_ID}/pdf`,
     );
     expect(ok.status).toBe(200);
@@ -270,19 +275,19 @@ describe('video jobs S3', () => {
     pack.flashcards = [];
     pack.quizzes = [];
     writeFileSync(packPath, `${JSON.stringify(pack, null, 2)}\n`);
-    const missingRecall = await request(app.getHttpServer()).get(
+    const missingRecall = await authed(app, token).get(
       `/v1/videos/${VIDEO_ID}/pdf`,
     );
     expect(missingRecall.status).toBe(404);
 
     writeFileSync(packPath, '{bad');
-    const invalid = await request(app.getHttpServer()).get(
+    const invalid = await authed(app, token).get(
       `/v1/videos/${VIDEO_ID}/pdf`,
     );
     expect(invalid.status).toBe(422);
 
     writeFileSync(packPath, `${JSON.stringify(saved, null, 2)}\n`);
-    const noPdf = await request(app.getHttpServer()).get(
+    const noPdf = await authed(app, token).get(
       `/v1/videos/${VIDEO_ID}/pdf`,
     );
     expect(noPdf.status).toBe(422);

@@ -9,9 +9,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { loadConfig } from '../src/config/load-config';
+import { signAccessToken } from '../src/auth/jwt';
+import { TEST_JWT_SECRET, authed, createAuthedUser } from './auth-env';
 import { LlmFailed } from '../src/llm/llm-errors';
 import { LLM_CLIENT, type LlmClient, type LlmMessage } from '../src/llm/llm-client';
 import {
@@ -97,9 +98,9 @@ function fakeLlm(): LlmClient {
   };
 }
 
-async function waitForJob(app: INestApplication, jobId: string): Promise<void> {
+async function waitForJob(app: INestApplication, token: string, jobId: string): Promise<void> {
   for (let i = 0; i < 80; i += 1) {
-    const response = await request(app.getHttpServer()).get(`/v1/jobs/${jobId}`);
+    const response = await authed(app, token).get(`/v1/jobs/${jobId}`);
     const status = (response.body.job as { status: string }).status;
     if (status === 'succeeded' || status === 'failed') {
       return;
@@ -113,6 +114,7 @@ async function boot(dataDir?: string): Promise<{
   app: INestApplication;
   dataDir: string;
   llm: LlmClient;
+  token: string;
 }> {
   const dir = dataDir ?? mkdtempSync(join(tmpdir(), 'jobs-ver-'));
   const llm = fakeLlm();
@@ -137,24 +139,30 @@ async function boot(dataDir?: string): Promise<{
     .compile();
   const app = moduleRef.createNestApplication();
   await app.init();
-  return { app, dataDir: dir, llm };
+  let token: string;
+  try {
+    token = (await createAuthedUser(app)).token;
+  } catch {
+    token = signAccessToken('usr_unavailable', TEST_JWT_SECRET);
+  }
+  return { app, dataDir: dir, llm, token };
 }
 
 describe('video jobs verifier fixes', () => {
   it('JOB-08 keeps newest-first order after list reconcile', async () => {
-    const { app } = await boot();
-    const first = await request(app.getHttpServer())
+    const { app, token } = await boot();
+    const first = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: false });
-    await waitForJob(app, first.body.job.id as string);
-    const second = await request(app.getHttpServer())
+    await waitForJob(app, token, first.body.job.id as string);
+    const second = await authed(app, token)
       .post('/v1/videos')
       .send({
         url: 'https://www.youtube.com/watch?v=bbbbbbbbbbb',
         refresh: false,
       });
-    await waitForJob(app, second.body.job.id as string);
-    const listed = await request(app.getHttpServer()).get('/v1/videos');
+    await waitForJob(app, token, second.body.job.id as string);
+    const listed = await authed(app, token).get('/v1/videos');
     expect(listed.body.items[0].video_id).toBe('bbbbbbbbbbb');
     expect(listed.body.items[0].updated_at > listed.body.items[1].updated_at).toBe(
       true,
@@ -165,8 +173,8 @@ describe('video jobs verifier fixes', () => {
   it('JOB-19 returns 503 when SQLite cannot open on submit', async () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'jobs-ver-503-'));
     mkdirSync(join(dataDir, 'youtube-notes.sqlite'));
-    const { app } = await boot(dataDir);
-    const response = await request(app.getHttpServer())
+    const { app, token } = await boot(dataDir);
+    const response = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: false });
     expect(response.status).toBe(503);
@@ -175,11 +183,11 @@ describe('video jobs verifier fixes', () => {
   });
 
   it('JOB-19 rejects a non-boolean refresh and an empty language', async () => {
-    const { app } = await boot();
-    const refresh = await request(app.getHttpServer())
+    const { app, token } = await boot();
+    const refresh = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: 'true' });
-    const language = await request(app.getHttpServer())
+    const language = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, language: '', refresh: false });
     expect(refresh.status).toBe(400);
@@ -190,13 +198,13 @@ describe('video jobs verifier fixes', () => {
   });
 
   it('JOB-19 returns 422 when notes refresh finds an invalid transcript', async () => {
-    const { app, dataDir } = await boot();
-    const submitted = await request(app.getHttpServer())
+    const { app, dataDir, token } = await boot();
+    const submitted = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: false });
-    await waitForJob(app, submitted.body.job.id as string);
+    await waitForJob(app, token, submitted.body.job.id as string);
     writeFileSync(join(dataDir, VIDEO_ID, 'transcript.json'), '{not-json');
-    const refresh = await request(app.getHttpServer())
+    const refresh = await authed(app, token)
       .post(`/v1/videos/${VIDEO_ID}/refresh`)
       .send({ stage: 'notes' });
     expect(refresh.status).toBe(422);
@@ -204,20 +212,20 @@ describe('video jobs verifier fixes', () => {
   });
 
   it('JOB-16 restores previous artifacts when a full refresh fails', async () => {
-    const { app, dataDir, llm } = await boot();
-    const submitted = await request(app.getHttpServer())
+    const { app, dataDir, llm, token } = await boot();
+    const submitted = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: false });
-    await waitForJob(app, submitted.body.job.id as string);
+    await waitForJob(app, token, submitted.body.job.id as string);
     const beforePack = readFileSync(join(dataDir, VIDEO_ID, 'study_pack.json'));
     const beforePdf = readFileSync(join(dataDir, VIDEO_ID, 'study.pdf'));
     llm.complete = async () => {
       throw new LlmFailed('refresh exploded');
     };
-    const refresh = await request(app.getHttpServer())
+    const refresh = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: true });
-    await waitForJob(app, refresh.body.job.id as string);
+    await waitForJob(app, token, refresh.body.job.id as string);
     expect(existsSync(join(dataDir, VIDEO_ID, 'study_pack.json'))).toBe(true);
     expect(existsSync(join(dataDir, VIDEO_ID, 'study.pdf'))).toBe(true);
     expect(readFileSync(join(dataDir, VIDEO_ID, 'study_pack.json'))).toEqual(

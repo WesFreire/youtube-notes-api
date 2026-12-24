@@ -40,11 +40,14 @@ export class JobsService {
     private readonly store: ArtifactStore,
   ) {}
 
-  submit(input: {
-    url: unknown;
-    language?: unknown;
-    refresh?: unknown;
-  }): SubmitResult {
+  submit(
+    userId: string,
+    input: {
+      url: unknown;
+      language?: unknown;
+      refresh?: unknown;
+    },
+  ): SubmitResult {
     this.requireReady();
     if (typeof input.url !== 'string') {
       throw new BadRequestException({
@@ -103,11 +106,11 @@ export class JobsService {
     const effective =
       resolveEffectiveLanguage(language ?? undefined, this.config.language) ??
       null;
-    this.reconcileVideo(videoId);
+    this.reconcileVideo(userId, videoId);
 
     this.sqlite.db.exec('BEGIN IMMEDIATE');
     try {
-      const active = this.activeJob(videoId);
+      const active = this.activeJob(userId, videoId);
       if (active !== null) {
         this.sqlite.db.exec('COMMIT');
         if ((active.effective_language ?? null) === effective) {
@@ -126,7 +129,7 @@ export class JobsService {
       }
 
       if (!refresh) {
-        const cache = this.cacheHit(videoId, effective);
+        const cache = this.cacheHit(userId, videoId, effective);
         if (cache !== null) {
           this.sqlite.db.exec('COMMIT');
           return { status: 200, body: { video: cache } };
@@ -139,24 +142,25 @@ export class JobsService {
       this.sqlite.db
         .prepare(
           `INSERT INTO videos (
-            video_id, source_url, status, updated_at
-          ) VALUES (?, ?, 'processing', ?)
+            user_id, video_id, source_url, status, updated_at
+          ) VALUES (?, ?, ?, 'processing', ?)
           ON CONFLICT(video_id) DO UPDATE SET
             source_url = excluded.source_url,
             status = 'processing',
             updated_at = excluded.updated_at`,
         )
-        .run(videoId, url, now);
+        .run(userId, videoId, url, now);
       this.sqlite.db
         .prepare(
           `INSERT INTO jobs (
-            id, video_id, source_url, status, stage, completed_stages,
+            id, user_id, video_id, source_url, status, stage, completed_stages,
             refresh, language, effective_language, refresh_stage,
             error, warnings, created_at, updated_at
-          ) VALUES (?, ?, ?, 'queued', NULL, '[]', ?, ?, ?, ?, NULL, '[]', ?, ?)`,
+          ) VALUES (?, ?, ?, ?, 'queued', NULL, '[]', ?, ?, ?, ?, NULL, '[]', ?, ?)`,
         )
         .run(
           jobId,
+          userId,
           videoId,
           url,
           refresh ? 1 : 0,
@@ -167,7 +171,7 @@ export class JobsService {
           now,
         );
       this.sqlite.db.exec('COMMIT');
-      const job = this.getJob(jobId);
+      const job = this.getJob(userId, jobId);
       if (job === null) {
         throw new Error('job insert failed');
       }
@@ -181,7 +185,7 @@ export class JobsService {
       if (error instanceof ConflictException) {
         throw error;
       }
-      const active = this.activeJob(videoId);
+      const active = this.activeJob(userId, videoId);
       if (active !== null) {
         if ((active.effective_language ?? null) === effective) {
           return {
@@ -201,11 +205,14 @@ export class JobsService {
     }
   }
 
-  refresh(input: {
-    videoId: string;
-    stage?: string;
-    language?: string;
-  }): { status: 202; body: { job: JobView; video_id: string } } {
+  refresh(
+    userId: string,
+    input: {
+      videoId: string;
+      stage?: string;
+      language?: string;
+    },
+  ): { status: 202; body: { job: JobView; video_id: string } } {
     this.requireReady();
     this.requireVideoId(input.videoId);
     if (
@@ -237,11 +244,9 @@ export class JobsService {
     const effective =
       resolveEffectiveLanguage(language ?? undefined, this.config.language) ??
       null;
-    this.reconcileVideo(input.videoId);
-    const existing = this.sqlite.db
-      .prepare('SELECT * FROM videos WHERE video_id = ?')
-      .get(input.videoId) as VideoRow | undefined;
-    if (existing === undefined && stage !== 'all') {
+    this.reconcileVideo(userId, input.videoId);
+    const existing = this.ownedVideo(userId, input.videoId);
+    if (existing === undefined) {
       throw new NotFoundException({
         error: { code: 'not_found', message: 'Video not found', details: {} },
       });
@@ -252,7 +257,7 @@ export class JobsService {
 
     this.sqlite.db.exec('BEGIN IMMEDIATE');
     try {
-      const active = this.activeJob(input.videoId);
+      const active = this.activeJob(userId, input.videoId);
       if (active !== null) {
         this.sqlite.db.exec('COMMIT');
         if (
@@ -280,23 +285,24 @@ export class JobsService {
       this.sqlite.db
         .prepare(
           `INSERT INTO videos (
-            video_id, source_url, status, updated_at
-          ) VALUES (?, ?, 'processing', ?)
+            user_id, video_id, source_url, status, updated_at
+          ) VALUES (?, ?, ?, 'processing', ?)
           ON CONFLICT(video_id) DO UPDATE SET
             status = 'processing',
             updated_at = excluded.updated_at`,
         )
-        .run(input.videoId, sourceUrl, now);
+        .run(userId, input.videoId, sourceUrl, now);
       this.sqlite.db
         .prepare(
           `INSERT INTO jobs (
-            id, video_id, source_url, status, stage, completed_stages,
+            id, user_id, video_id, source_url, status, stage, completed_stages,
             refresh, language, effective_language, refresh_stage,
             error, warnings, created_at, updated_at
-          ) VALUES (?, ?, ?, 'queued', NULL, '[]', 1, ?, ?, ?, NULL, '[]', ?, ?)`,
+          ) VALUES (?, ?, ?, ?, 'queued', NULL, '[]', 1, ?, ?, ?, NULL, '[]', ?, ?)`,
         )
         .run(
           jobId,
+          userId,
           input.videoId,
           sourceUrl,
           language,
@@ -306,7 +312,7 @@ export class JobsService {
           now,
         );
       this.sqlite.db.exec('COMMIT');
-      const job = this.getJob(jobId);
+      const job = this.getJob(userId, jobId);
       if (job === null) {
         throw new Error('job insert failed');
       }
@@ -321,10 +327,10 @@ export class JobsService {
     }
   }
 
-  getJob(id: string): JobView | null {
+  getJob(userId: string, id: string): JobView | null {
     const row = this.sqlite.db
-      .prepare('SELECT * FROM jobs WHERE id = ?')
-      .get(id) as JobRow | undefined;
+      .prepare('SELECT * FROM jobs WHERE id = ? AND user_id = ?')
+      .get(id, userId) as JobRow | undefined;
     return row === undefined ? null : toJobView(row);
   }
 
@@ -340,12 +346,13 @@ export class JobsService {
     }
   }
 
-  getVideo(videoId: string): { video: VideoView; job: JobView | null } {
+  getVideo(
+    userId: string,
+    videoId: string,
+  ): { video: VideoView; job: JobView | null } {
     this.requireVideoId(videoId);
-    this.reconcileVideo(videoId);
-    const row = this.sqlite.db
-      .prepare('SELECT * FROM videos WHERE video_id = ?')
-      .get(videoId) as VideoRow | undefined;
+    this.reconcileVideo(userId, videoId);
+    const row = this.ownedVideo(userId, videoId);
     if (row === undefined) {
       throw new NotFoundException({
         error: { code: 'not_found', message: 'Video not found', details: {} },
@@ -353,16 +360,20 @@ export class JobsService {
     }
     const jobRow = this.sqlite.db
       .prepare(
-        'SELECT * FROM jobs WHERE video_id = ? ORDER BY created_at DESC LIMIT 1',
+        'SELECT * FROM jobs WHERE user_id = ? AND video_id = ? ORDER BY created_at DESC LIMIT 1',
       )
-      .get(videoId) as JobRow | undefined;
+      .get(userId, videoId) as JobRow | undefined;
     return {
       video: toVideoView(row),
       job: jobRow === undefined ? null : toJobView(jobRow),
     };
   }
 
-  listVideos(limitRaw?: string, offsetRaw?: string): {
+  listVideos(
+    userId: string,
+    limitRaw?: string,
+    offsetRaw?: string,
+  ): {
     items: VideoView[];
     limit: number;
     offset: number;
@@ -385,17 +396,19 @@ export class JobsService {
         },
       });
     }
-    this.reconcileAll();
+    this.reconcileAll(userId);
     const total = (
-      this.sqlite.db.prepare('SELECT COUNT(*) AS n FROM videos').get() as {
+      this.sqlite.db
+        .prepare('SELECT COUNT(*) AS n FROM videos WHERE user_id = ?')
+        .get(userId) as {
         n: number;
       }
     ).n;
     const rows = this.sqlite.db
       .prepare(
-        'SELECT * FROM videos ORDER BY updated_at DESC LIMIT ? OFFSET ?',
+        'SELECT * FROM videos WHERE user_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?',
       )
-      .all(limit, offset) as VideoRow[];
+      .all(userId, limit, offset) as VideoRow[];
     return {
       items: rows.map(toVideoView),
       limit,
@@ -404,15 +417,15 @@ export class JobsService {
     };
   }
 
-  hasActiveJob(videoId: string): boolean {
-    return this.activeJob(videoId) !== null;
+  hasActiveJob(userId: string, videoId: string): boolean {
+    return this.activeJob(userId, videoId) !== null;
   }
 
-  getTranscript(videoId: string): {
+  getTranscript(userId: string, videoId: string): {
     transcript: unknown;
     metadata: unknown;
   } {
-    this.requireIdle(videoId);
+    this.requireIdle(userId, videoId, 'Transcript not found');
     const dir = this.store.videoDir(videoId);
     const transcriptPath = join(dir, 'transcript.json');
     const metadataPath = join(dir, 'metadata.json');
@@ -441,8 +454,8 @@ export class JobsService {
     }
   }
 
-  getNotes(videoId: string): { study_pack: StudyPack; markdown: string } {
-    this.requireIdle(videoId);
+  getNotes(userId: string, videoId: string): { study_pack: StudyPack; markdown: string } {
+    this.requireIdle(userId, videoId, 'Notes not found');
     const pack = this.readPack(videoId, true);
     const markdown = this.readOrRepairMarkdown(videoId, 'notes.md', () =>
       renderMarkdown(pack),
@@ -450,21 +463,21 @@ export class JobsService {
     return { study_pack: pack, markdown };
   }
 
-  getNotesMarkdown(videoId: string): string {
-    this.requireIdle(videoId);
+  getNotesMarkdown(userId: string, videoId: string): string {
+    this.requireIdle(userId, videoId, 'Notes not found');
     const pack = this.readPack(videoId, true);
     return this.readOrRepairMarkdown(videoId, 'notes.md', () =>
       renderMarkdown(pack),
     );
   }
 
-  getRecall(videoId: string): {
+  getRecall(userId: string, videoId: string): {
     flashcards: StudyPack['flashcards'];
     quizzes: StudyPack['quizzes'];
     recall_model: string | undefined;
     markdown: string;
   } {
-    this.requireIdle(videoId);
+    this.requireIdle(userId, videoId, 'Recall not found');
     const pack = this.readPack(videoId, false);
     if (pack.flashcards.length === 0 || pack.quizzes.length === 0) {
       throw new NotFoundException({
@@ -482,8 +495,8 @@ export class JobsService {
     };
   }
 
-  getRecallMarkdown(videoId: string): string {
-    this.requireIdle(videoId);
+  getRecallMarkdown(userId: string, videoId: string): string {
+    this.requireIdle(userId, videoId, 'Recall not found');
     const pack = this.readPack(videoId, false);
     if (pack.flashcards.length === 0 || pack.quizzes.length === 0) {
       throw new NotFoundException({
@@ -495,8 +508,8 @@ export class JobsService {
     );
   }
 
-  getPdf(videoId: string): Buffer {
-    this.requireIdle(videoId);
+  getPdf(userId: string, videoId: string): Buffer {
+    this.requireIdle(userId, videoId, 'PDF not found');
     const pdfPath = join(this.store.videoDir(videoId), 'study.pdf');
     if (existsSync(pdfPath)) {
       return readFileSync(pdfPath);
@@ -598,10 +611,19 @@ export class JobsService {
     }
   }
 
-  private requireIdle(videoId: string): void {
+  private requireIdle(
+    userId: string,
+    videoId: string,
+    missing: string,
+  ): void {
     this.requireVideoId(videoId);
-    this.reconcileVideo(videoId);
-    if (this.activeJob(videoId) !== null) {
+    this.reconcileVideo(userId, videoId);
+    if (this.ownedVideo(userId, videoId) === undefined) {
+      throw new NotFoundException({
+        error: { code: 'not_found', message: missing, details: {} },
+      });
+    }
+    if (this.activeJob(userId, videoId) !== null) {
       throw new ConflictException({
         error: {
           code: 'conflict',
@@ -652,7 +674,13 @@ export class JobsService {
     return markdown;
   }
 
-  private activeJob(videoId: string): JobRow | null {
+  private ownedVideo(userId: string, videoId: string): VideoRow | undefined {
+    return this.sqlite.db
+      .prepare('SELECT * FROM videos WHERE user_id = ? AND video_id = ?')
+      .get(userId, videoId) as VideoRow | undefined;
+  }
+
+  private activeJobAny(videoId: string): JobRow | null {
     const row = this.sqlite.db
       .prepare(
         `SELECT * FROM jobs WHERE video_id = ? AND status IN ('queued', 'running') LIMIT 1`,
@@ -661,13 +689,21 @@ export class JobsService {
     return row ?? null;
   }
 
+  private activeJob(userId: string, videoId: string): JobRow | null {
+    const row = this.sqlite.db
+      .prepare(
+        `SELECT * FROM jobs WHERE user_id = ? AND video_id = ? AND status IN ('queued', 'running') LIMIT 1`,
+      )
+      .get(userId, videoId) as JobRow | undefined;
+    return row ?? null;
+  }
+
   private cacheHit(
+    userId: string,
     videoId: string,
     effective: string | null,
   ): VideoView | null {
-    const row = this.sqlite.db
-      .prepare('SELECT * FROM videos WHERE video_id = ?')
-      .get(videoId) as VideoRow | undefined;
+    const row = this.ownedVideo(userId, videoId);
     if (row === undefined || row.status !== 'ready') {
       return null;
     }
@@ -716,45 +752,64 @@ export class JobsService {
     }
   }
 
-  reconcileAll(): void {
+  reconcileAll(userId?: string): void {
+    // SPEC_DEVIATION: HTTP list/get still scans DATA_DIR/<video_id>/ leftovers
+    // and may attach NULL-owner rows to the authenticated user.
+    // Reason: S3 keeps the global path layout so JOB-08/JOB-26 still restore
+    // from disk. AUTH-39 and AUTH-42 stop this in S4.
     const ids = new Set<string>();
-    if (existsSync(this.config.dataDir)) {
+    if (userId !== undefined && existsSync(this.config.dataDir)) {
       for (const name of readdirSync(this.config.dataDir)) {
         if (VIDEO_ID.test(name)) {
           ids.add(name);
         }
       }
     }
-    const rows = this.sqlite.db
-      .prepare('SELECT video_id FROM videos')
-      .all() as Array<{ video_id: string }>;
+    const rows =
+      userId === undefined
+        ? (this.sqlite.db
+            .prepare('SELECT video_id FROM videos')
+            .all() as Array<{ video_id: string }>)
+        : (this.sqlite.db
+            .prepare('SELECT video_id FROM videos WHERE user_id = ?')
+            .all(userId) as Array<{ video_id: string }>);
     for (const row of rows) {
       ids.add(row.video_id);
     }
     for (const id of ids) {
-      this.reconcileVideo(id);
+      this.reconcileVideo(userId, id);
     }
   }
 
-  reconcileVideo(videoId: string): void {
+  reconcileVideo(userId: string | undefined, videoId: string): void {
     const dir = this.store.videoDir(videoId);
-    const active = this.activeJob(videoId);
+    const active =
+      userId === undefined
+        ? this.activeJobAny(videoId)
+        : this.activeJob(userId, videoId);
     const hasDir = existsSync(dir);
+    const ownerId = userId ?? active?.user_id ?? null;
     if (!hasDir && active !== null) {
       const now = new Date().toISOString();
       this.sqlite.db
         .prepare(
-          `INSERT INTO videos (video_id, source_url, status, updated_at)
-           VALUES (?, ?, 'processing', ?)
+          `INSERT INTO videos (user_id, video_id, source_url, status, updated_at)
+           VALUES (?, ?, ?, 'processing', ?)
            ON CONFLICT(video_id) DO UPDATE SET status = 'processing', updated_at = excluded.updated_at`,
         )
-        .run(videoId, active.source_url, now);
+        .run(ownerId, videoId, active.source_url, now);
       return;
     }
     if (!hasDir) {
-      this.sqlite.db
-        .prepare('DELETE FROM videos WHERE video_id = ?')
-        .run(videoId);
+      if (userId === undefined) {
+        this.sqlite.db
+          .prepare('DELETE FROM videos WHERE video_id = ?')
+          .run(videoId);
+      } else {
+        this.sqlite.db
+          .prepare('DELETE FROM videos WHERE video_id = ? AND user_id = ?')
+          .run(videoId, userId);
+      }
       return;
     }
     const flags = {
@@ -764,14 +819,40 @@ export class JobsService {
       pdf: existsSync(join(dir, 'study.pdf')) ? 1 : 0,
     };
     const meta = this.readMeta(videoId);
-    const latest = this.sqlite.db
-      .prepare(
-        'SELECT * FROM jobs WHERE video_id = ? ORDER BY created_at DESC LIMIT 1',
-      )
-      .get(videoId) as JobRow | undefined;
-    const existing = this.sqlite.db
-      .prepare('SELECT * FROM videos WHERE video_id = ?')
-      .get(videoId) as VideoRow | undefined;
+    const latest =
+      userId === undefined
+        ? (this.sqlite.db
+            .prepare(
+              'SELECT * FROM jobs WHERE video_id = ? ORDER BY created_at DESC LIMIT 1',
+            )
+            .get(videoId) as JobRow | undefined)
+        : (this.sqlite.db
+            .prepare(
+              'SELECT * FROM jobs WHERE user_id = ? AND video_id = ? ORDER BY created_at DESC LIMIT 1',
+            )
+            .get(userId, videoId) as JobRow | undefined);
+    let existing =
+      userId === undefined
+        ? (this.sqlite.db
+            .prepare('SELECT * FROM videos WHERE video_id = ?')
+            .get(videoId) as VideoRow | undefined)
+        : this.ownedVideo(userId, videoId);
+    if (userId !== undefined) {
+      const anyRow = this.sqlite.db
+        .prepare('SELECT * FROM videos WHERE video_id = ?')
+        .get(videoId) as VideoRow | undefined;
+      if (anyRow !== undefined && anyRow.user_id !== null && anyRow.user_id !== userId) {
+        return;
+      }
+      if (anyRow !== undefined && anyRow.user_id === null) {
+        this.sqlite.db
+          .prepare(
+            'UPDATE videos SET user_id = ? WHERE video_id = ? AND user_id IS NULL',
+          )
+          .run(userId, videoId);
+        existing = this.ownedVideo(userId, videoId);
+      }
+    }
     const ready =
       flags.transcript === 1 &&
       flags.notes === 1 &&
@@ -811,10 +892,10 @@ export class JobsService {
     this.sqlite.db
       .prepare(
         `INSERT INTO videos (
-          video_id, source_url, title, channel, language_code, is_generated,
+          user_id, video_id, source_url, title, channel, language_code, is_generated,
           model, recall_model, status, artifact_transcript, artifact_notes,
           artifact_recall, artifact_pdf, warnings, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(video_id) DO UPDATE SET
           source_url = excluded.source_url,
           title = excluded.title,
@@ -831,6 +912,7 @@ export class JobsService {
           updated_at = excluded.updated_at`,
       )
       .run(
+        ownerId ?? latest?.user_id ?? null,
         videoId,
         sourceUrl,
         meta.title,

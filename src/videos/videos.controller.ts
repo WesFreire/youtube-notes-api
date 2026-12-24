@@ -9,16 +9,22 @@ import {
   Post,
   Query,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { CurrentUser } from '../auth/current-user';
+import { JwtAuthGuard } from '../auth/jwt.auth.guard';
+import type { PublicUser } from '../auth/auth.types';
 import { JobsService } from '../jobs/jobs.service';
 
 @Controller('v1')
+@UseGuards(JwtAuthGuard)
 export class VideosController {
   constructor(private readonly jobs: JobsService) {}
 
   @Post('videos')
   submit(
+    @CurrentUser() user: PublicUser,
     @Body()
     body: {
       url?: unknown;
@@ -27,7 +33,7 @@ export class VideosController {
     },
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = this.jobs.submit({
+    const result = this.jobs.submit(user.id, {
       url: body.url ?? '',
       language: body.language,
       refresh: body.refresh,
@@ -38,15 +44,16 @@ export class VideosController {
 
   @Get('videos')
   list(
+    @CurrentUser() user: PublicUser,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
-    return this.jobs.listVideos(limit, offset);
+    return this.jobs.listVideos(user.id, limit, offset);
   }
 
   @Get('jobs/:id')
-  job(@Param('id') id: string) {
-    const job = this.jobs.getJob(id);
+  job(@CurrentUser() user: PublicUser, @Param('id') id: string) {
+    const job = this.jobs.getJob(user.id, id);
     if (job === null) {
       throw new NotFoundException({
         error: { code: 'not_found', message: 'Job not found', details: {} },
@@ -56,17 +63,21 @@ export class VideosController {
   }
 
   @Get('videos/:videoId')
-  video(@Param('videoId') videoId: string) {
-    return this.jobs.getVideo(videoId);
+  video(
+    @CurrentUser() user: PublicUser,
+    @Param('videoId') videoId: string,
+  ) {
+    return this.jobs.getVideo(user.id, videoId);
   }
 
   @Post('videos/:videoId/refresh')
   refresh(
+    @CurrentUser() user: PublicUser,
     @Param('videoId') videoId: string,
     @Body() body: { stage?: string; language?: string },
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = this.jobs.refresh({
+    const result = this.jobs.refresh(user.id, {
       videoId,
       stage: body.stage,
       language: body.language,
@@ -76,35 +87,53 @@ export class VideosController {
   }
 
   @Get('videos/:videoId/transcript')
-  transcript(@Param('videoId') videoId: string) {
-    return this.jobs.getTranscript(videoId);
+  transcript(
+    @CurrentUser() user: PublicUser,
+    @Param('videoId') videoId: string,
+  ) {
+    return this.jobs.getTranscript(user.id, videoId);
   }
 
   @Get('videos/:videoId/notes')
-  notes(@Param('videoId') videoId: string) {
-    return this.jobs.getNotes(videoId);
+  notes(
+    @CurrentUser() user: PublicUser,
+    @Param('videoId') videoId: string,
+  ) {
+    return this.jobs.getNotes(user.id, videoId);
   }
 
   @Get('videos/:videoId/notes.md')
   @Header('Content-Type', 'text/markdown; charset=utf-8')
-  notesMarkdown(@Param('videoId') videoId: string) {
-    return this.jobs.getNotesMarkdown(videoId);
+  notesMarkdown(
+    @CurrentUser() user: PublicUser,
+    @Param('videoId') videoId: string,
+  ) {
+    return this.jobs.getNotesMarkdown(user.id, videoId);
   }
 
   @Get('videos/:videoId/recall')
-  recall(@Param('videoId') videoId: string) {
-    return this.jobs.getRecall(videoId);
+  recall(
+    @CurrentUser() user: PublicUser,
+    @Param('videoId') videoId: string,
+  ) {
+    return this.jobs.getRecall(user.id, videoId);
   }
 
   @Get('videos/:videoId/recall.md')
   @Header('Content-Type', 'text/markdown; charset=utf-8')
-  recallMarkdown(@Param('videoId') videoId: string) {
-    return this.jobs.getRecallMarkdown(videoId);
+  recallMarkdown(
+    @CurrentUser() user: PublicUser,
+    @Param('videoId') videoId: string,
+  ) {
+    return this.jobs.getRecallMarkdown(user.id, videoId);
   }
 
   @Get('videos/:videoId/pdf')
-  pdf(@Param('videoId') videoId: string) {
-    const bytes = this.jobs.getPdf(videoId);
+  pdf(
+    @CurrentUser() user: PublicUser,
+    @Param('videoId') videoId: string,
+  ) {
+    const bytes = this.jobs.getPdf(user.id, videoId);
     return new StreamableFile(bytes, {
       type: 'application/pdf',
       disposition: 'attachment; filename="study.pdf"',

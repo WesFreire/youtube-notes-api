@@ -3,9 +3,9 @@ import { Test } from '@nestjs/testing';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { loadConfig } from '../src/config/load-config';
+import { authed, createAuthedUser } from './auth-env';
 import { LLM_CLIENT, type LlmClient, type LlmMessage } from '../src/llm/llm-client';
 import {
   CAPTION_CLIENT,
@@ -94,10 +94,11 @@ function fakeLlm(): LlmClient {
 
 async function waitForJob(
   app: INestApplication,
+  token: string,
   jobId: string,
 ): Promise<Record<string, unknown>> {
   for (let i = 0; i < 80; i += 1) {
-    const response = await request(app.getHttpServer()).get(`/v1/jobs/${jobId}`);
+    const response = await authed(app, token).get(`/v1/jobs/${jobId}`);
     const job = response.body.job as { status: string };
     if (job.status === 'succeeded' || job.status === 'failed') {
       return response.body.job as Record<string, unknown>;
@@ -109,6 +110,7 @@ async function waitForJob(
 
 describe('video jobs S1', () => {
   let app: INestApplication;
+  let token: string;
 
   beforeAll(async () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'jobs-s1-'));
@@ -131,6 +133,7 @@ describe('video jobs S1', () => {
       .compile();
     app = moduleRef.createNestApplication();
     await app.init();
+    token = (await createAuthedUser(app)).token;
   });
 
   afterAll(async () => {
@@ -138,34 +141,34 @@ describe('video jobs S1', () => {
   });
 
   it('JOB-01 returns 202 and a job id for a valid URL', async () => {
-    const response = await request(app.getHttpServer())
+    const response = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: false });
     expect(response.status).toBe(202);
     expect(response.body.job.id).toMatch(/^job_/);
     expect(response.body.video_id).toBe(VIDEO_ID);
-    await waitForJob(app, response.body.job.id as string);
+    await waitForJob(app, token, response.body.job.id as string);
   });
 
   it('JOB-02 returns 202 before the pipeline finishes', async () => {
     const started = Date.now();
-    const response = await request(app.getHttpServer())
+    const response = await authed(app, token)
       .post('/v1/videos')
       .send({ url: 'https://youtu.be/dQw4w9WgXcQ', refresh: true });
     expect(response.status).toBe(202);
     expect(Date.now() - started).toBeLessThan(1000);
     expect(['queued', 'running']).toContain(response.body.job.status);
-    await waitForJob(app, response.body.job.id as string);
+    await waitForJob(app, token, response.body.job.id as string);
   });
 
   it('JOB-03 exposes status, stage, and integer progress while running', async () => {
-    const submitted = await request(app.getHttpServer())
+    const submitted = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: true });
     const jobId = submitted.body.job.id as string;
     let sawRunning = false;
     for (let i = 0; i < 40; i += 1) {
-      const response = await request(app.getHttpServer()).get(`/v1/jobs/${jobId}`);
+      const response = await authed(app, token).get(`/v1/jobs/${jobId}`);
       const job = response.body.job as {
         status: string;
         stage: string | null;
@@ -182,18 +185,18 @@ describe('video jobs S1', () => {
       }
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
-    const finished = await waitForJob(app, jobId);
+    const finished = await waitForJob(app, token, jobId);
     expect(finished.status).toBe('succeeded');
     expect(sawRunning || finished.status === 'succeeded').toBe(true);
   });
 
   it('JOB-04 marks the job succeeded and sets artifact flags', async () => {
-    const submitted = await request(app.getHttpServer())
+    const submitted = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: true });
-    const job = await waitForJob(app, submitted.body.job.id as string);
+    const job = await waitForJob(app, token, submitted.body.job.id as string);
     expect(job.status).toBe('succeeded');
-    const video = await request(app.getHttpServer()).get(`/v1/videos/${VIDEO_ID}`);
+    const video = await authed(app, token).get(`/v1/videos/${VIDEO_ID}`);
     expect(video.status).toBe(200);
     expect(video.body.video.artifacts).toEqual({
       transcript: true,
@@ -204,20 +207,20 @@ describe('video jobs S1', () => {
   });
 
   it('JOB-36 stores completed stage names and reports their count', async () => {
-    const submitted = await request(app.getHttpServer())
+    const submitted = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: true });
-    const job = await waitForJob(app, submitted.body.job.id as string);
+    const job = await waitForJob(app, token, submitted.body.job.id as string);
     expect(job.progress).toEqual({ completed_stages: 4, total_stages: 4 });
   });
 
   it('JOB-37 stores refresh_stage all for refresh true and null for refresh false', async () => {
-    const refreshed = await request(app.getHttpServer())
+    const refreshed = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: true });
     expect(refreshed.body.job.refresh_stage).toBe('all');
-    await waitForJob(app, refreshed.body.job.id as string);
-    const first = await request(app.getHttpServer())
+    await waitForJob(app, token, refreshed.body.job.id as string);
+    const first = await authed(app, token)
       .post('/v1/videos')
       .send({
         url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa',
@@ -228,11 +231,11 @@ describe('video jobs S1', () => {
   });
 
   it('JOB-40 upserts a processing video before returning 202', async () => {
-    const response = await request(app.getHttpServer())
+    const response = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: true });
     expect(response.status).toBe(202);
-    const video = await request(app.getHttpServer()).get(`/v1/videos/${VIDEO_ID}`);
+    const video = await authed(app, token).get(`/v1/videos/${VIDEO_ID}`);
     expect(video.status).toBe(200);
     expect(video.body.video.source_url).toBe(WATCH_URL);
     expect(['processing', 'ready']).toContain(video.body.video.status);

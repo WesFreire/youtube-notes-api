@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   Inject,
   Injectable,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { APP_CONFIG, type AppConfig } from '../config/app-config';
@@ -30,6 +31,15 @@ export class JwtAuthGuard implements CanActivate {
     const token = header.slice('Bearer '.length).trim();
     if (token.length === 0) {
       throw unauthenticated();
+    }
+    if (!this.sqlite.canOpen()) {
+      throw new ServiceUnavailableException({
+        error: {
+          code: 'not_ready',
+          message: 'Process cannot accept jobs',
+          details: {},
+        },
+      });
     }
     const sub = verifyAccessToken(token, this.config.jwtSecret);
     if (sub === null) {

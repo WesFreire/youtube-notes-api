@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
 import { APP_CONFIG, type AppConfig } from '../config/app-config';
 import { ExportModule } from '../export/export.module';
 import { ExportService } from '../export/export.service';
@@ -17,6 +18,7 @@ import { JobsService, SQLITE_INDEX } from './jobs.service';
 
 @Module({
   imports: [
+    AuthModule,
     StorageModule,
     IngestModule,
     NotesModule,

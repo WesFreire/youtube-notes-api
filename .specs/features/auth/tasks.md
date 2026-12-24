@@ -11,7 +11,7 @@
   Where: `src/auth/`, `src/config/`, `src/storage/sqlite.ts`, `src/app.module.ts`, `src/config/load-config.spec.ts`, `test/boot.e2e-spec.ts`, `test/docker.e2e-spec.ts`
 - [x] **S2** Login, me, refresh rotation and reuse, logout, logout-all, cookie flags, CSRF origin - AUTH-06, AUTH-08, AUTH-09, AUTH-10, AUTH-13, AUTH-14, AUTH-15, AUTH-16, AUTH-17, AUTH-18, AUTH-19, AUTH-20, AUTH-21, AUTH-22, AUTH-23, AUTH-24, AUTH-46, AUTH-48
   Where: `src/auth/`, `test/auth.e2e-spec.ts`
-- [ ] **S3** JWT on video/job routes, two-user isolation, ignore body user_id, invalid video id - AUTH-26, AUTH-27, AUTH-28, AUTH-29, AUTH-30, AUTH-31, AUTH-32, AUTH-38, AUTH-40
+- [x] **S3** JWT on video/job routes, two-user isolation, ignore body user_id, invalid video id - AUTH-26, AUTH-27, AUTH-28, AUTH-29, AUTH-30, AUTH-31, AUTH-32, AUTH-38, AUTH-40
   Where: `src/videos/videos.controller.ts`, `src/jobs/jobs.service.ts`, `test/auth.ownership.e2e-spec.ts`
 - [ ] **S4** Per-user artifact paths, job runner ownership, same-user cache, legacy hide, reconcile, pipeline regression - AUTH-33, AUTH-34, AUTH-35, AUTH-36, AUTH-37, AUTH-39, AUTH-42, AUTH-43, AUTH-57
   Where: `src/jobs/job.runner.ts`, `src/storage/artifact.store.ts`, `src/ingest/ingest.service.ts`, `src/notes/notes.service.ts`, `src/recall/recall.service.ts`, `src/export/export.service.ts`, `test/jobs*.e2e-spec.ts`

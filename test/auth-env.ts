@@ -17,6 +17,41 @@ export function registerRequest(
     .send({ email, password });
 }
 
+export async function createAuthedUser(
+  app: INestApplication,
+  email = 'jobs@example.com',
+): Promise<{ token: string; user: { id: string; email: string } }> {
+  const logged = await loginRequest(app, email);
+  if (logged.status === 200) {
+    return {
+      token: logged.body.access_token as string,
+      user: logged.body.user as { id: string; email: string },
+    };
+  }
+  const registered = await registerRequest(app, email);
+  if (registered.status !== 201 && registered.status !== 409) {
+    throw new Error(`register failed ${registered.status}`);
+  }
+  const after = await loginRequest(app, email);
+  if (after.status !== 200) {
+    throw new Error(`login failed ${after.status}`);
+  }
+  return {
+    token: after.body.access_token as string,
+    user: after.body.user as { id: string; email: string },
+  };
+}
+
+export function authed(app: INestApplication, token: string) {
+  const headers = { Authorization: `Bearer ${token}` };
+  return {
+    get: (url: string) =>
+      request(app.getHttpServer()).get(url).set(headers),
+    post: (url: string) =>
+      request(app.getHttpServer()).post(url).set(headers),
+  };
+}
+
 export function loginRequest(
   app: INestApplication,
   email: string,
