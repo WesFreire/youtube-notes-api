@@ -140,10 +140,10 @@ Each test name starts with its requirement ID.
 ## Handoff
 
 - **Feature**: auth
-- **Phase / Slice**: Execute S1 complete; next S2
-- **Completed**: platform; transcript-ingest; study-notes; recall; pdf-export; video-jobs; auth S1
-- **In-progress**: auth S2 login, refresh, logout, cookies
-- **Next step**: implement S2
+- **Phase / Slice**: Execute S2 complete; next S3
+- **Completed**: platform; transcript-ingest; study-notes; recall; pdf-export; video-jobs; auth S1; auth S2
+- **In-progress**: auth S3 JWT guards and ownership
+- **Next step**: implement S3
 - **Blockers**: none
-- **Uncommitted files**: none after S1 commit
+- **Uncommitted files**: none after S2 commit
 - **Branch**: main

@@ -9,7 +9,7 @@
 
 - [x] **S1** Register a user, persist Argon2id, require JWT secret, migrate without deleting legacy rows - AUTH-01, AUTH-02, AUTH-03, AUTH-04, AUTH-05, AUTH-11, AUTH-12, AUTH-41, AUTH-44, AUTH-47, AUTH-53, AUTH-54
   Where: `src/auth/`, `src/config/`, `src/storage/sqlite.ts`, `src/app.module.ts`, `src/config/load-config.spec.ts`, `test/boot.e2e-spec.ts`, `test/docker.e2e-spec.ts`
-- [ ] **S2** Login, me, refresh rotation and reuse, logout, logout-all, cookie flags, CSRF origin - AUTH-06, AUTH-08, AUTH-09, AUTH-10, AUTH-13, AUTH-14, AUTH-15, AUTH-16, AUTH-17, AUTH-18, AUTH-19, AUTH-20, AUTH-21, AUTH-22, AUTH-23, AUTH-24, AUTH-46, AUTH-48
+- [x] **S2** Login, me, refresh rotation and reuse, logout, logout-all, cookie flags, CSRF origin - AUTH-06, AUTH-08, AUTH-09, AUTH-10, AUTH-13, AUTH-14, AUTH-15, AUTH-16, AUTH-17, AUTH-18, AUTH-19, AUTH-20, AUTH-21, AUTH-22, AUTH-23, AUTH-24, AUTH-46, AUTH-48
   Where: `src/auth/`, `test/auth.e2e-spec.ts`
 - [ ] **S3** JWT on video/job routes, two-user isolation, ignore body user_id, invalid video id - AUTH-26, AUTH-27, AUTH-28, AUTH-29, AUTH-30, AUTH-31, AUTH-32, AUTH-38, AUTH-40
   Where: `src/videos/videos.controller.ts`, `src/jobs/jobs.service.ts`, `test/auth.ownership.e2e-spec.ts`

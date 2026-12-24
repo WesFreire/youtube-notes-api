@@ -135,11 +135,13 @@ export class SqliteIndex {
         rotated_at TEXT,
         grace_until TEXT,
         grace_access_jwt TEXT,
+        grace_for_hash TEXT,
         FOREIGN KEY (session_id) REFERENCES sessions(id)
       );
     `);
     this.addColumnIfMissing(db, 'videos', 'user_id', 'TEXT');
     this.addColumnIfMissing(db, 'jobs', 'user_id', 'TEXT');
+    this.addColumnIfMissing(db, 'session_tokens', 'grace_for_hash', 'TEXT');
   }
 
   private addColumnIfMissing(

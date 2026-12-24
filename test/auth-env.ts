@@ -1,2 +1,53 @@
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { parseCookieHeader, REFRESH_COOKIE } from '../src/auth/cookies';
+
 export const TEST_JWT_SECRET = 'test-jwt-secret-must-be-32chars!';
 export const TEST_ORIGIN = 'http://127.0.0.1:3001';
+export const TEST_PASSWORD = 'twelve chars';
+
+export function registerRequest(
+  app: INestApplication,
+  email: string,
+  password = TEST_PASSWORD,
+) {
+  return request(app.getHttpServer())
+    .post('/v1/auth/register')
+    .set('Origin', TEST_ORIGIN)
+    .send({ email, password });
+}
+
+export function loginRequest(
+  app: INestApplication,
+  email: string,
+  password = TEST_PASSWORD,
+) {
+  return request(app.getHttpServer())
+    .post('/v1/auth/login')
+    .set('Origin', TEST_ORIGIN)
+    .send({ email, password });
+}
+
+export function setCookieLines(response: { headers: { [key: string]: unknown } }): string[] {
+  const raw = response.headers['set-cookie'];
+  if (raw === undefined) {
+    return [];
+  }
+  return Array.isArray(raw) ? raw.map(String) : [String(raw)];
+}
+
+export function refreshCookieValue(response: {
+  headers: { [key: string]: unknown };
+}): string {
+  const line = setCookieLines(response).find((item) =>
+    item.startsWith(`${REFRESH_COOKIE}=`),
+  );
+  if (line === undefined) {
+    throw new Error('missing refresh cookie');
+  }
+  const value = parseCookieHeader(line)[REFRESH_COOKIE];
+  if (value === undefined || value === '') {
+    throw new Error('empty refresh cookie');
+  }
+  return value;
+}

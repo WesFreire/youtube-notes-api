@@ -2,7 +2,7 @@
 
 ## Current phase
 
-Execute S1 complete. Next: S2 login, refresh, logout, cookies, CSRF.
+Execute S2 complete. Next: S3 JWT on video/job routes and two-user isolation.
 
 ## Inspection (2026-12-24)
 
@@ -20,6 +20,14 @@ Execute S1 complete. Next: S2 login, refresh, logout, cookies, CSRF.
 - `user_id` nullable on videos/jobs. Pre-auth SQLite backup before schema change. Existing rows stay NULL.
 - Tests named AUTH-01..05, AUTH-11, AUTH-12, AUTH-41, AUTH-44, AUTH-47, AUTH-53, AUTH-54.
 
+## S2 (2026-12-24)
+
+- Login, me, refresh with rotation and 10s grace, logout, logout-all.
+- Refresh cookie `ytn_refresh` HttpOnly SameSite=Lax Path=/backend. Secure via AUTH-48.
+- Origin/Referer CSRF on auth POSTs.
+- jsonwebtoken HS256 (not @nestjs/jwt 12, which is ESM-only). Cookie header parsed without the ESM `cookie` package.
+- Revocation commits before the 401 is thrown so SQLite does not roll it back.
+
 ## Exact next phase
 
-S2: login, me, refresh rotation and reuse, logout, logout-all, cookie flags, CSRF origin.
+S3: JWT on video/job routes, two-user isolation, ignore body user_id, invalid video id.
