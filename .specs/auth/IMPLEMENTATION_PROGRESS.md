@@ -2,7 +2,7 @@
 
 ## Current phase
 
-Execute complete through S5. Next: B5 acceptance gate, security review, implementation report. Then stop for frontend approval.
+**B5 complete. Waiting for Stage 2 (frontend) approval.** Do not start `youtube-notes-web` until the user accepts the backend report.
 
 ## Inspection (2026-12-24)
 
@@ -34,7 +34,6 @@ Execute complete through S5. Next: B5 acceptance gate, security review, implemen
 - JobsService scopes list, get, submit, refresh, and artifacts with `WHERE user_id = ?`.
 - Foreign ids return 404, not 403. Body `user_id` is ignored.
 - Two real users in `test/auth.ownership.e2e-spec.ts` (AUTH-26..32, AUTH-38, AUTH-40).
-- HTTP reconcile still scans leftover `DATA_DIR/<video_id>/` so JOB-08/JOB-26 pass. AUTH-39/42 stop that in S4.
 - JwtAuthGuard returns 503 `not_ready` when SQLite cannot open (JOB-19/JOB-30).
 
 ## S4 (2026-12-24)
@@ -53,6 +52,13 @@ Execute complete through S5. Next: B5 acceptance gate, security review, implemen
 - Malformed JSON returns a fixed 400 `validation_error` envelope with no parser text.
 - Swagger documents `/v1/auth/*`, bearer on video/job routes, and the `ytn_refresh` cookie.
 
+## B5 (2026-12-24)
+
+- `check_proofs.py auth`: 59 pass, 0 fail at `f4c7007`.
+- Jest 293 tests, tsc, lint, nest build all pass.
+- TLC Verifier PASS. Security review Medium (Docker Secure cookie) fixed in `f4c7007`.
+- Report: `.specs/auth/implementation-report.md`.
+
 ## Exact next phase
 
-B5: full Jest, tsc, lint, build, security review, `implementation-report.md`. Stop for Stage 2 approval.
+Wait for explicit approval. Then Stage 2 frontend under `youtube-notes-web/.specs/auth/`.
