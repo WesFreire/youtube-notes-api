@@ -33,21 +33,28 @@ export class RecallService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
-  async run(videoId: string, refresh: boolean): Promise<RecallResult> {
-    return this.store.withLock(videoId, () => this.runUnlocked(videoId, refresh));
+  async run(
+    videoId: string,
+    refresh: boolean,
+    store: ArtifactStore = this.store,
+  ): Promise<RecallResult> {
+    return store.withLock(videoId, () =>
+      this.runUnlocked(videoId, refresh, store),
+    );
   }
 
   private async runUnlocked(
     videoId: string,
     refresh: boolean,
+    store: ArtifactStore,
   ): Promise<RecallResult> {
     if (!isPresent(this.config.model)) {
       return fail('Set YOUTUBE_NOTES_MODEL to the model name');
     }
-    const directory = this.store.videoDir(videoId);
+    const directory = store.videoDir(videoId);
     const packPath = join(directory, 'study_pack.json');
     if (!existsSync(packPath)) {
-      const url = await this.storedUrl(videoId);
+      const url = await this.storedUrl(videoId, store);
       return fail(
         `No study notes found for video ${videoId}; run youtube-notes notes ${url} first`,
       );
@@ -61,7 +68,7 @@ export class RecallService {
         throw new Error('zero topics');
       }
     } catch {
-      const url = await this.storedUrl(videoId, packPath);
+      const url = await this.storedUrl(videoId, store, packPath);
       return fail(
         `Study notes for video ${videoId} are invalid; run youtube-notes notes ${url} --refresh`,
       );
@@ -74,7 +81,7 @@ export class RecallService {
       pack.recall_model === this.config.model;
     if (cacheHit) {
       if (!existsSync(join(directory, 'recall.md'))) {
-        await this.store.rewriteRecallMarkdown(videoId, renderRecall(pack));
+        await store.rewriteRecallMarkdown(videoId, renderRecall(pack));
       }
       return { ok: true, warnings: [], error_message: null };
     }
@@ -101,7 +108,7 @@ export class RecallService {
         quizzes,
         recall_model: this.config.model,
       };
-      const published = await this.store.publishRecall(
+      const published = await store.publishRecall(
         videoId,
         next,
         renderRecall(next),
@@ -153,7 +160,11 @@ export class RecallService {
     throw new InvalidRecallItems();
   }
 
-  private async storedUrl(videoId: string, packPath?: string): Promise<string> {
+  private async storedUrl(
+    videoId: string,
+    store: ArtifactStore,
+    packPath?: string,
+  ): Promise<string> {
     if (packPath !== undefined && existsSync(packPath)) {
       try {
         const parsed = JSON.parse(await readFile(packPath, 'utf8')) as {
@@ -166,7 +177,7 @@ export class RecallService {
         // Fall through to metadata.
       }
     }
-    const metadataPath = join(this.store.videoDir(videoId), 'metadata.json');
+    const metadataPath = join(store.videoDir(videoId), 'metadata.json');
     if (existsSync(metadataPath)) {
       try {
         const parsed = JSON.parse(await readFile(metadataPath, 'utf8')) as {

@@ -142,6 +142,119 @@ export class SqliteIndex {
     this.addColumnIfMissing(db, 'videos', 'user_id', 'TEXT');
     this.addColumnIfMissing(db, 'jobs', 'user_id', 'TEXT');
     this.addColumnIfMissing(db, 'session_tokens', 'grace_for_hash', 'TEXT');
+    this.rebuildOwnership(db);
+  }
+
+  private rebuildOwnership(db: Database.Database): void {
+    const ready = db
+      .prepare(
+        `SELECT 1 AS ok FROM sqlite_master WHERE type = 'index' AND name = 'videos_user_video'`,
+      )
+      .get() as { ok: number } | undefined;
+    if (ready !== undefined) {
+      return;
+    }
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.exec(`
+        CREATE TABLE videos_new (
+          user_id TEXT,
+          video_id TEXT NOT NULL,
+          source_url TEXT NOT NULL,
+          title TEXT,
+          channel TEXT,
+          language_code TEXT,
+          is_generated INTEGER,
+          model TEXT,
+          recall_model TEXT,
+          status TEXT NOT NULL,
+          artifact_transcript INTEGER NOT NULL DEFAULT 0,
+          artifact_notes INTEGER NOT NULL DEFAULT 0,
+          artifact_recall INTEGER NOT NULL DEFAULT 0,
+          artifact_pdf INTEGER NOT NULL DEFAULT 0,
+          warnings TEXT NOT NULL DEFAULT '[]',
+          updated_at TEXT NOT NULL
+        );
+      `);
+      db.exec(`
+        INSERT INTO videos_new (
+          user_id, video_id, source_url, title, channel, language_code, is_generated,
+          model, recall_model, status, artifact_transcript, artifact_notes,
+          artifact_recall, artifact_pdf, warnings, updated_at
+        )
+        SELECT
+          user_id, video_id, source_url, title, channel, language_code, is_generated,
+          model, recall_model, status, artifact_transcript, artifact_notes,
+          artifact_recall, artifact_pdf, warnings, updated_at
+        FROM videos;
+      `);
+      const videoCounts = db
+        .prepare(
+          `SELECT
+            (SELECT COUNT(*) FROM videos) AS old_n,
+            (SELECT COUNT(*) FROM videos_new) AS new_n`,
+        )
+        .get() as { old_n: number; new_n: number };
+      if (videoCounts.old_n !== videoCounts.new_n) {
+        throw new Error('videos rebuild count mismatch');
+      }
+      db.exec(`DROP TABLE videos; ALTER TABLE videos_new RENAME TO videos;`);
+      db.exec(`
+        CREATE TABLE jobs_new (
+          id TEXT PRIMARY KEY,
+          user_id TEXT,
+          video_id TEXT NOT NULL,
+          source_url TEXT NOT NULL,
+          status TEXT NOT NULL,
+          stage TEXT,
+          completed_stages TEXT NOT NULL DEFAULT '[]',
+          refresh INTEGER NOT NULL,
+          language TEXT,
+          effective_language TEXT,
+          refresh_stage TEXT,
+          error TEXT,
+          warnings TEXT NOT NULL DEFAULT '[]',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
+      db.exec(`
+        INSERT INTO jobs_new (
+          id, user_id, video_id, source_url, status, stage, completed_stages,
+          refresh, language, effective_language, refresh_stage, error, warnings,
+          created_at, updated_at
+        )
+        SELECT
+          id, user_id, video_id, source_url, status, stage, completed_stages,
+          refresh, language, effective_language, refresh_stage, error, warnings,
+          created_at, updated_at
+        FROM jobs;
+      `);
+      const jobCounts = db
+        .prepare(
+          `SELECT
+            (SELECT COUNT(*) FROM jobs) AS old_n,
+            (SELECT COUNT(*) FROM jobs_new) AS new_n`,
+        )
+        .get() as { old_n: number; new_n: number };
+      if (jobCounts.old_n !== jobCounts.new_n) {
+        throw new Error('jobs rebuild count mismatch');
+      }
+      db.exec(`DROP TABLE jobs; ALTER TABLE jobs_new RENAME TO jobs;`);
+      db.exec(`
+        CREATE UNIQUE INDEX videos_user_video
+          ON videos(user_id, video_id) WHERE user_id IS NOT NULL;
+        CREATE UNIQUE INDEX videos_legacy_video
+          ON videos(video_id) WHERE user_id IS NULL;
+        CREATE UNIQUE INDEX jobs_one_active
+          ON jobs(user_id, video_id)
+          WHERE status IN ('queued', 'running') AND user_id IS NOT NULL;
+      `);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   private addColumnIfMissing(

@@ -21,23 +21,25 @@ export class ExportService {
     videoId: string,
     refresh: boolean,
     sourceUrl?: string,
+    store: ArtifactStore = this.store,
   ): Promise<ExportResult> {
-    return this.store.withLock(videoId, () =>
-      this.runUnlocked(videoId, refresh, sourceUrl),
+    return store.withLock(videoId, () =>
+      this.runUnlocked(videoId, refresh, sourceUrl, store),
     );
   }
 
   private async runUnlocked(
     videoId: string,
     refresh: boolean,
-    sourceUrl?: string,
+    sourceUrl: string | undefined,
+    store: ArtifactStore,
   ): Promise<ExportResult> {
-    if (!refresh && this.store.pdfExists(videoId)) {
+    if (!refresh && store.pdfExists(videoId)) {
       return { ok: true, warnings: [], error_message: null };
     }
-    const directory = this.store.videoDir(videoId);
+    const directory = store.videoDir(videoId);
     const packPath = join(directory, 'study_pack.json');
-    const url = sourceUrl ?? (await this.knownUrl(videoId));
+    const url = sourceUrl ?? (await this.knownUrl(videoId, store));
     if (!existsSync(packPath)) {
       return fail(
         `No study notes found for video ${videoId}; run youtube-notes notes ${url} first`,
@@ -73,15 +75,18 @@ export class ExportService {
       ) {
         return fail('PDF export failed');
       }
-      await this.store.publishPdf(videoId, bytes, packBytes);
+      await store.publishPdf(videoId, bytes, packBytes);
       return { ok: true, warnings: [], error_message: null };
     } catch {
       return fail('PDF export failed');
     }
   }
 
-  private async knownUrl(videoId: string): Promise<string> {
-    const packPath = join(this.store.videoDir(videoId), 'study_pack.json');
+  private async knownUrl(
+    videoId: string,
+    store: ArtifactStore,
+  ): Promise<string> {
+    const packPath = join(store.videoDir(videoId), 'study_pack.json');
     if (existsSync(packPath)) {
       try {
         const parsed = JSON.parse(await readFile(packPath, 'utf8')) as {
@@ -94,7 +99,7 @@ export class ExportService {
         // Fall through.
       }
     }
-    const metadataPath = join(this.store.videoDir(videoId), 'metadata.json');
+    const metadataPath = join(store.videoDir(videoId), 'metadata.json');
     if (existsSync(metadataPath)) {
       try {
         const parsed = JSON.parse(await readFile(metadataPath, 'utf8')) as {

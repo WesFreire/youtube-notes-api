@@ -1,8 +1,17 @@
 import type { INestApplication } from '@nestjs/common';
+import { join } from 'node:path';
 import request from 'supertest';
 import { parseCookieHeader, REFRESH_COOKIE } from '../src/auth/cookies';
 
 export const TEST_JWT_SECRET = 'test-jwt-secret-must-be-32chars!';
+
+export function userArtifactDir(
+  dataDir: string,
+  userId: string,
+  videoId: string,
+): string {
+  return join(dataDir, 'users', userId, videoId);
+}
 export const TEST_ORIGIN = 'http://127.0.0.1:3001';
 export const TEST_PASSWORD = 'twelve chars';
 

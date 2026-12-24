@@ -54,7 +54,7 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
     this.cleanupTemps();
     this.sqlite.db
       .prepare(
-        `UPDATE jobs SET status = 'queued', updated_at = ? WHERE status = 'running'`,
+        `UPDATE jobs SET status = 'queued', updated_at = ? WHERE status = 'running' AND user_id IS NOT NULL`,
       )
       .run(new Date().toISOString());
     this.jobs.reconcileAll();
@@ -64,23 +64,36 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
     if (!existsSync(this.config.dataDir)) {
       return;
     }
-    for (const name of readdirSync(this.config.dataDir)) {
-      if (name.startsWith('.tmp-') || name.startsWith('.bak-')) {
-        rmSync(join(this.config.dataDir, name), { recursive: true, force: true });
-      }
-      const dir = join(this.config.dataDir, name);
-      if (!existsSync(dir)) {
-        continue;
-      }
+    this.cleanTempNames(this.config.dataDir);
+    const usersRoot = join(this.config.dataDir, 'users');
+    if (!existsSync(usersRoot)) {
+      return;
+    }
+    for (const userName of readdirSync(usersRoot)) {
+      const userDir = join(usersRoot, userName);
+      this.cleanTempNames(userDir);
       try {
-        for (const child of readdirSync(dir)) {
-          if (child.startsWith('.tmp-') || child.startsWith('.bak-')) {
-            rmSync(join(dir, child), { recursive: true, force: true });
-          }
+        for (const videoName of readdirSync(userDir)) {
+          this.cleanTempNames(join(userDir, videoName));
         }
       } catch {
-        // Skip unreadable entries.
+        // Skip unreadable user prefixes.
       }
+    }
+  }
+
+  private cleanTempNames(dir: string): void {
+    if (!existsSync(dir)) {
+      return;
+    }
+    try {
+      for (const name of readdirSync(dir)) {
+        if (name.startsWith('.tmp-') || name.startsWith('.bak-')) {
+          rmSync(join(dir, name), { recursive: true, force: true });
+        }
+      }
+    } catch {
+      // Skip unreadable entries.
     }
   }
 
@@ -120,7 +133,7 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
     try {
       const row = this.sqlite.db
         .prepare(
-          `SELECT * FROM jobs WHERE status = 'queued' ORDER BY created_at ASC LIMIT 1`,
+          `SELECT * FROM jobs WHERE status = 'queued' AND user_id IS NOT NULL ORDER BY created_at ASC LIMIT 1`,
         )
         .get() as JobRow | undefined;
       if (row === undefined) {
@@ -141,11 +154,19 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private scopedStore(job: JobRow): ArtifactStore {
+    if (job.user_id === null) {
+      throw new Error('unowned job');
+    }
+    return this.store.forUser(job.user_id);
+  }
+
   private async runJob(job: JobRow): Promise<void> {
+    const store = this.scopedStore(job);
     const stages = stageList(job.refresh_stage);
     const completed = JSON.parse(job.completed_stages) as StageName[];
     const warnings: string[] = JSON.parse(job.warnings) as string[];
-    const snapshot = this.snapshotIfRefresh(job);
+    const snapshot = this.snapshotIfRefresh(job, store);
     let currentStage: StageName | null = null;
     try {
       for (const stage of stages) {
@@ -166,6 +187,7 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
             job.source_url,
             job.effective_language ?? undefined,
             refresh,
+            store,
           );
           if (!result.ok) {
             throw new Error(result.error_message ?? 'Ingest failed');
@@ -176,13 +198,14 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
             job.video_id,
             job.source_url,
             refresh,
+            store,
           );
           if (!result.ok) {
             throw new Error(result.error_message ?? 'Note generation failed');
           }
           warnings.push(...result.warnings);
         } else if (stage === 'recall') {
-          const result = await this.recall.run(job.video_id, refresh);
+          const result = await this.recall.run(job.video_id, refresh, store);
           if (!result.ok) {
             throw new Error(
               result.error_message ?? 'Recall generation failed',
@@ -194,45 +217,50 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
             job.video_id,
             refresh,
             job.source_url,
+            store,
           );
           if (!result.ok) {
             throw new Error(result.error_message ?? 'PDF export failed');
           }
         }
         completed.push(stage);
-        this.checkpoint(job, completed, warnings);
+        this.checkpoint(job, completed, warnings, store);
       }
-      this.finish(job, 'succeeded', warnings, null);
+      this.finish(job, 'succeeded', warnings, null, store);
       this.dropSnapshot(snapshot);
     } catch (error) {
-      this.restoreSnapshot(job.video_id, snapshot);
+      this.restoreSnapshot(job.video_id, snapshot, store);
       const message = error instanceof Error ? error.message : String(error);
       this.finish(job, 'failed', warnings, {
         code: errorCodeForMessage(message, currentStage),
         message,
         details: {},
-      });
+      }, store);
     }
   }
 
-  private snapshotIfRefresh(job: JobRow): string | null {
+  private snapshotIfRefresh(job: JobRow, store: ArtifactStore): string | null {
     if (job.refresh !== 1) {
       return null;
     }
-    const dir = this.store.videoDir(job.video_id);
+    const dir = store.videoDir(job.video_id);
     if (!existsSync(dir)) {
       return null;
     }
-    const snapshot = join(this.config.dataDir, `.bak-${job.video_id}-${job.id}`);
+    const snapshot = join(store.baseDir(), `.bak-${job.video_id}-${job.id}`);
     cpSync(dir, snapshot, { recursive: true });
     return snapshot;
   }
 
-  private restoreSnapshot(videoId: string, snapshot: string | null): void {
+  private restoreSnapshot(
+    videoId: string,
+    snapshot: string | null,
+    store: ArtifactStore,
+  ): void {
     if (snapshot === null || !existsSync(snapshot)) {
       return;
     }
-    const dir = this.store.videoDir(videoId);
+    const dir = store.videoDir(videoId);
     rmSync(dir, { recursive: true, force: true });
     cpSync(snapshot, dir, { recursive: true });
     rmSync(snapshot, { recursive: true, force: true });
@@ -254,8 +282,9 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
     job: JobRow,
     completed: StageName[],
     warnings: string[],
+    store: ArtifactStore,
   ): void {
-    const flags = this.artifactFlags(job.video_id);
+    const flags = this.artifactFlags(job.video_id, store);
     const now = new Date().toISOString();
     this.sqlite.db.exec('BEGIN IMMEDIATE');
     try {
@@ -269,7 +298,7 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
           `UPDATE videos SET
             artifact_transcript = ?, artifact_notes = ?, artifact_recall = ?, artifact_pdf = ?,
             warnings = ?, updated_at = ?
-           WHERE video_id = ?`,
+           WHERE user_id = ? AND video_id = ?`,
         )
         .run(
           flags.transcript,
@@ -278,6 +307,7 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
           flags.pdf,
           JSON.stringify(warnings),
           now,
+          job.user_id,
           job.video_id,
         );
       this.sqlite.db.exec('COMMIT');
@@ -292,9 +322,10 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
     status: 'succeeded' | 'failed',
     warnings: string[],
     error: { code: string; message: string; details: Record<string, never> } | null,
+    store: ArtifactStore,
   ): void {
-    const flags = this.artifactFlags(job.video_id);
-    const meta = this.readMeta(job.video_id);
+    const flags = this.artifactFlags(job.video_id, store);
+    const meta = this.readMeta(job.video_id, store);
     const now = new Date().toISOString();
     const videoStatus =
       status === 'succeeded' &&
@@ -326,7 +357,7 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
             model = ?, recall_model = ?, status = ?,
             artifact_transcript = ?, artifact_notes = ?, artifact_recall = ?, artifact_pdf = ?,
             warnings = ?, updated_at = ?
-           WHERE video_id = ?`,
+           WHERE user_id = ? AND video_id = ?`,
         )
         .run(
           meta.title,
@@ -342,6 +373,7 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
           flags.pdf,
           JSON.stringify(warnings),
           now,
+          job.user_id,
           job.video_id,
         );
       this.sqlite.db.exec('COMMIT');
@@ -351,13 +383,16 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private artifactFlags(videoId: string): {
+  private artifactFlags(
+    videoId: string,
+    store: ArtifactStore,
+  ): {
     transcript: number;
     notes: number;
     recall: number;
     pdf: number;
   } {
-    const dir = this.store.videoDir(videoId);
+    const dir = store.videoDir(videoId);
     return {
       transcript: existsSync(join(dir, 'transcript.json')) ? 1 : 0,
       notes: existsSync(join(dir, 'study_pack.json')) ? 1 : 0,
@@ -366,7 +401,10 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  private readMeta(videoId: string): {
+  private readMeta(
+    videoId: string,
+    store: ArtifactStore,
+  ): {
     title: string | null;
     channel: string | null;
     language_code: string | null;
@@ -374,7 +412,7 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
     model: string | null;
     recall_model: string | null;
   } {
-    const dir = this.store.videoDir(videoId);
+    const dir = store.videoDir(videoId);
     let title: string | null = null;
     let channel: string | null = null;
     let language_code: string | null = null;

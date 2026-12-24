@@ -17,6 +17,8 @@ function ulid(now = Date.now()): string {
   return `${timePart}${randomPart}`;
 }
 
+export const USER_ID_PATTERN = /^usr_[0-9A-HJKMNP-TV-Z]{26}$/;
+
 export function createUserId(): string {
   return `usr_${ulid()}`;
 }

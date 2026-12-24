@@ -2,7 +2,7 @@
 
 ## Current phase
 
-Execute S3 complete. Next: S4 per-user artifact paths, cache isolation, and legacy hide.
+Execute S4 complete. Next: S5 rate limits, log redaction, Swagger auth docs, malformed JSON.
 
 ## Inspection (2026-12-24)
 
@@ -37,6 +37,14 @@ Execute S3 complete. Next: S4 per-user artifact paths, cache isolation, and lega
 - HTTP reconcile still scans leftover `DATA_DIR/<video_id>/` so JOB-08/JOB-26 pass. AUTH-39/42 stop that in S4.
 - JwtAuthGuard returns 503 `not_ready` when SQLite cannot open (JOB-19/JOB-30).
 
+## S4 (2026-12-24)
+
+- Artifacts for owned videos live at `DATA_DIR/users/<user_id>/<video_id>/` via `ArtifactStore.forUser`.
+- Schema rebuild: no PK on `video_id`; unique `(user_id, video_id)` for owned rows; unique `video_id` for NULL legacy rows; one active job per `(user_id, video_id)`.
+- JobRunner claims only owned jobs, passes the scoped store into ingest/notes/recall/export, and updates videos with `WHERE user_id = ? AND video_id = ?`.
+- Reconcile scans only `users/<user_id>/`. Leftover `DATA_DIR/<video_id>/` is not attached. NULL legacy rows stay hidden and are not assigned on register.
+- Two users may process the same YouTube id; cache hits are per owner.
+
 ## Exact next phase
 
-S4: Per-user artifact paths, job runner ownership, same-user cache, legacy hide, schema rebuild so two users can share a YouTube id.
+S5: Rate limits, log redaction, Swagger auth docs, malformed JSON body.

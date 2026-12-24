@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import Database from 'better-sqlite3';
-import { cpSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AppModule } from '../src/app.module';
@@ -113,7 +113,7 @@ async function waitForJob(app: INestApplication, token: string, jobId: string): 
 async function boot(
   dataDir: string,
   captions = fakeCaptions(),
-): Promise<{ app: INestApplication; token: string }> {
+): Promise<{ app: INestApplication; token: string; userId: string }> {
   const config = loadConfig({
     PORT: '3000',
     DATA_DIR: dataDir,
@@ -136,12 +136,16 @@ async function boot(
   const app = moduleRef.createNestApplication();
   await app.init();
   let token: string;
+  let userId: string;
   try {
-    token = (await createAuthedUser(app)).token;
+    const authedUser = await createAuthedUser(app);
+    token = authedUser.token;
+    userId = authedUser.user.id;
   } catch {
     token = signAccessToken('usr_unavailable', TEST_JWT_SECRET);
+    userId = 'usr_unavailable';
   }
-  return { app, token };
+  return { app, token, userId };
 }
 
 describe('video jobs S5', () => {
@@ -214,11 +218,10 @@ describe('video jobs S5', () => {
       .send({ url: WATCH_URL, refresh: false });
     await waitForJob(first, token, submitted.body.job.id as string);
     await first.close();
-    const dataDir = mkdtempSync(join(tmpdir(), 'jobs-s5-26-'));
-    cpSync(join(sourceDir, VIDEO_ID), join(dataDir, VIDEO_ID), {
-      recursive: true,
-    });
-    const { app: second, token: token2 } = await boot(dataDir);
+    const db = new Database(join(sourceDir, 'youtube-notes.sqlite'));
+    db.prepare('DELETE FROM videos').run();
+    db.close();
+    const { app: second, token: token2 } = await boot(sourceDir);
     const video = await authed(second, token2).get(
       `/v1/videos/${VIDEO_ID}`,
     );

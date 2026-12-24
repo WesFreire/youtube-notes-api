@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AppModule } from '../src/app.module';
 import { loadConfig } from '../src/config/load-config';
-import { authed, createAuthedUser } from './auth-env';
+import { authed, createAuthedUser, userArtifactDir } from './auth-env';
 import { LLM_CLIENT, type LlmClient, type LlmMessage } from '../src/llm/llm-client';
 import {
   CAPTION_CLIENT,
@@ -126,7 +126,13 @@ async function boot(options: {
   delayMs?: number;
   failOnce?: boolean;
   model?: string;
-} = {}): Promise<{ app: INestApplication; dataDir: string; llm: LlmClient & { calls: number }; token: string }> {
+} = {}): Promise<{
+  app: INestApplication;
+  dataDir: string;
+  llm: LlmClient & { calls: number };
+  token: string;
+  userId: string;
+}> {
   const dataDir = mkdtempSync(join(tmpdir(), 'jobs-s2-'));
   const llm = fakeLlm(options.failOnce === true);
   const config = loadConfig({
@@ -148,8 +154,14 @@ async function boot(options: {
     .compile();
   const app = moduleRef.createNestApplication();
   await app.init();
-  const { token } = await createAuthedUser(app);
-  return { app, dataDir, llm, token };
+  const authedUser = await createAuthedUser(app);
+  return {
+    app,
+    dataDir,
+    llm,
+    token: authedUser.token,
+    userId: authedUser.user.id,
+  };
 }
 
 describe('video jobs S2', () => {
@@ -196,14 +208,14 @@ describe('video jobs S2', () => {
   });
 
   it('JOB-08 lists reconciled videos newest first', async () => {
-    const { app, dataDir, token } = await boot();
+    const { app, dataDir, token, userId } = await boot();
     const first = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: false });
     await waitForJob(app, token, first.body.job.id as string);
-    mkdirSync(join(dataDir, 'bbbbbbbbbbb'), { recursive: true });
+    mkdirSync(join(dataDir, 'users', userId, 'bbbbbbbbbbb'), { recursive: true });
     writeFileSync(
-      join(dataDir, 'bbbbbbbbbbb', 'transcript.json'),
+      join(dataDir, 'users', userId, 'bbbbbbbbbbb', 'transcript.json'),
       JSON.stringify({
         video_id: 'bbbbbbbbbbb',
         language: 'English',
@@ -271,12 +283,12 @@ describe('video jobs S2', () => {
   });
 
   it('JOB-28 enqueues a job when the pack model differs from YOUTUBE_NOTES_MODEL', async () => {
-    const { app, dataDir, token } = await boot();
+    const { app, dataDir, token, userId } = await boot();
     const first = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: false });
     await waitForJob(app, token, first.body.job.id as string);
-    const packPath = join(dataDir, VIDEO_ID, 'study_pack.json');
+    const packPath = join(userArtifactDir(dataDir, userId, VIDEO_ID), 'study_pack.json');
     const pack = JSON.parse(readFileSync(packPath, 'utf8')) as {
       model: string;
       recall_model: string;
@@ -292,7 +304,7 @@ describe('video jobs S2', () => {
   });
 
   it('JOB-34 resubmits a failed video and skips stages whose cache still matches', async () => {
-    const { app, dataDir, llm, token } = await boot({ failOnce: true });
+    const { app, dataDir, llm, token, userId } = await boot({ failOnce: true });
     const first = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: false });
@@ -305,7 +317,10 @@ describe('video jobs S2', () => {
     const done = await waitForJob(app, token, second.body.job.id as string);
     expect(done.status).toBe('succeeded');
     expect(llm.calls).toBeGreaterThan(1);
-    writeFileSync(join(dataDir, VIDEO_ID, 'transcript.json'), '{bad');
+    writeFileSync(
+      join(userArtifactDir(dataDir, userId, VIDEO_ID), 'transcript.json'),
+      '{bad',
+    );
     const third = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, language: 'pt', refresh: false });

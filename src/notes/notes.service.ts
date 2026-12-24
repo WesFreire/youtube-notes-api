@@ -55,11 +55,12 @@ export class NotesService {
     videoId: string,
     sourceUrl: string,
     refresh: boolean,
+    store: ArtifactStore = this.store,
   ): Promise<NotesResult> {
     if (!isPresent(this.config.model)) {
       return fail('Set YOUTUBE_NOTES_MODEL to the model name');
     }
-    const directory = this.store.videoDir(videoId);
+    const directory = store.videoDir(videoId);
     const transcriptPath = join(directory, 'transcript.json');
     if (!existsSync(transcriptPath)) {
       return fail(
@@ -99,7 +100,7 @@ export class NotesService {
         const languageMatches = pack.language_code === transcript.language_code;
         if (modelMatches && languageMatches) {
           if (!existsSync(join(directory, 'notes.md'))) {
-            await this.store.rewriteNotesMarkdown(
+            await store.rewriteNotesMarkdown(
               videoId,
               renderMarkdown(pack),
             );
@@ -140,7 +141,7 @@ export class NotesService {
         model: this.config.model,
       };
       try {
-        const published = await this.store.publishNotes(
+        const published = await store.publishNotes(
           pack,
           renderMarkdown(pack),
           transcriptBytes,

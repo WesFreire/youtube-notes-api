@@ -12,7 +12,12 @@ import { join } from 'node:path';
 import { AppModule } from '../src/app.module';
 import { loadConfig } from '../src/config/load-config';
 import { signAccessToken } from '../src/auth/jwt';
-import { TEST_JWT_SECRET, authed, createAuthedUser } from './auth-env';
+import {
+  TEST_JWT_SECRET,
+  authed,
+  createAuthedUser,
+  userArtifactDir,
+} from './auth-env';
 import { LlmFailed } from '../src/llm/llm-errors';
 import { LLM_CLIENT, type LlmClient, type LlmMessage } from '../src/llm/llm-client';
 import {
@@ -115,6 +120,7 @@ async function boot(dataDir?: string): Promise<{
   dataDir: string;
   llm: LlmClient;
   token: string;
+  userId: string;
 }> {
   const dir = dataDir ?? mkdtempSync(join(tmpdir(), 'jobs-ver-'));
   const llm = fakeLlm();
@@ -140,12 +146,16 @@ async function boot(dataDir?: string): Promise<{
   const app = moduleRef.createNestApplication();
   await app.init();
   let token: string;
+  let userId: string;
   try {
-    token = (await createAuthedUser(app)).token;
+    const authedUser = await createAuthedUser(app);
+    token = authedUser.token;
+    userId = authedUser.user.id;
   } catch {
     token = signAccessToken('usr_unavailable', TEST_JWT_SECRET);
+    userId = 'usr_unavailable';
   }
-  return { app, dataDir: dir, llm, token };
+  return { app, dataDir: dir, llm, token, userId };
 }
 
 describe('video jobs verifier fixes', () => {
@@ -198,12 +208,15 @@ describe('video jobs verifier fixes', () => {
   });
 
   it('JOB-19 returns 422 when notes refresh finds an invalid transcript', async () => {
-    const { app, dataDir, token } = await boot();
+    const { app, dataDir, token, userId } = await boot();
     const submitted = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: false });
     await waitForJob(app, token, submitted.body.job.id as string);
-    writeFileSync(join(dataDir, VIDEO_ID, 'transcript.json'), '{not-json');
+    writeFileSync(
+      join(userArtifactDir(dataDir, userId, VIDEO_ID), 'transcript.json'),
+      '{not-json',
+    );
     const refresh = await authed(app, token)
       .post(`/v1/videos/${VIDEO_ID}/refresh`)
       .send({ stage: 'notes' });
@@ -212,13 +225,14 @@ describe('video jobs verifier fixes', () => {
   });
 
   it('JOB-16 restores previous artifacts when a full refresh fails', async () => {
-    const { app, dataDir, llm, token } = await boot();
+    const { app, dataDir, llm, token, userId } = await boot();
     const submitted = await authed(app, token)
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: false });
     await waitForJob(app, token, submitted.body.job.id as string);
-    const beforePack = readFileSync(join(dataDir, VIDEO_ID, 'study_pack.json'));
-    const beforePdf = readFileSync(join(dataDir, VIDEO_ID, 'study.pdf'));
+    const dir = userArtifactDir(dataDir, userId, VIDEO_ID);
+    const beforePack = readFileSync(join(dir, 'study_pack.json'));
+    const beforePdf = readFileSync(join(dir, 'study.pdf'));
     llm.complete = async () => {
       throw new LlmFailed('refresh exploded');
     };
@@ -226,12 +240,10 @@ describe('video jobs verifier fixes', () => {
       .post('/v1/videos')
       .send({ url: WATCH_URL, refresh: true });
     await waitForJob(app, token, refresh.body.job.id as string);
-    expect(existsSync(join(dataDir, VIDEO_ID, 'study_pack.json'))).toBe(true);
-    expect(existsSync(join(dataDir, VIDEO_ID, 'study.pdf'))).toBe(true);
-    expect(readFileSync(join(dataDir, VIDEO_ID, 'study_pack.json'))).toEqual(
-      beforePack,
-    );
-    expect(readFileSync(join(dataDir, VIDEO_ID, 'study.pdf'))).toEqual(beforePdf);
+    expect(existsSync(join(dir, 'study_pack.json'))).toBe(true);
+    expect(existsSync(join(dir, 'study.pdf'))).toBe(true);
+    expect(readFileSync(join(dir, 'study_pack.json'))).toEqual(beforePack);
+    expect(readFileSync(join(dir, 'study.pdf'))).toEqual(beforePdf);
     await app.close();
   });
 });

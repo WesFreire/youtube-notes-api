@@ -64,4 +64,18 @@ describe('ArtifactStore', () => {
       '{"old":true}\n',
     );
   });
+
+  it('AUTH-37 stores user artifacts under DATA_DIR/users/<user_id>/<video_id>/', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'store-37-'));
+    const store = new ArtifactStore(dataDir);
+    const userId = 'usr_01J00000000000000000000000';
+    await store.forUser(userId).publish(transcript, metadata);
+    expect(
+      readFileSync(
+        join(dataDir, 'users', userId, 'dQw4w9WgXcQ', 'transcript.json'),
+        'utf8',
+      ),
+    ).toContain('dQw4w9WgXcQ');
+    expect(store.directoryExists('dQw4w9WgXcQ')).toBe(false);
+  });
 });

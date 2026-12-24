@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AppModule } from '../src/app.module';
 import { loadConfig } from '../src/config/load-config';
-import { authed, createAuthedUser } from './auth-env';
+import { authed, createAuthedUser, userArtifactDir } from './auth-env';
 import { LlmFailed } from '../src/llm/llm-errors';
 import { LLM_CLIENT, type LlmClient, type LlmMessage } from '../src/llm/llm-client';
 import {
@@ -133,7 +133,13 @@ async function boot(options: {
   generated?: boolean;
   failAfter?: number;
   llmDelayMs?: number;
-} = {}): Promise<{ app: INestApplication; dataDir: string; llm: LlmClient & { calls: number }; token: string }> {
+} = {}): Promise<{
+  app: INestApplication;
+  dataDir: string;
+  llm: LlmClient & { calls: number };
+  token: string;
+  userId: string;
+}> {
   const dataDir = mkdtempSync(join(tmpdir(), 'jobs-s4-'));
   const llm = fakeLlm(options.failAfter, options.llmDelayMs);
   const config = loadConfig({
@@ -157,8 +163,14 @@ async function boot(options: {
     .compile();
   const app = moduleRef.createNestApplication();
   await app.init();
-  const { token } = await createAuthedUser(app);
-  return { app, dataDir, llm, token };
+  const authedUser = await createAuthedUser(app);
+  return {
+    app,
+    dataDir,
+    llm,
+    token: authedUser.token,
+    userId: authedUser.user.id,
+  };
 }
 
 async function ready(app: INestApplication, token: string): Promise<void> {
@@ -170,7 +182,7 @@ async function ready(app: INestApplication, token: string): Promise<void> {
 
 describe('video jobs S4', () => {
   it('JOB-15 regenerates notes and drops recall and PDF', async () => {
-    const { app, dataDir, token } = await boot();
+    const { app, dataDir, token, userId } = await boot();
     await ready(app, token);
     const refresh = await authed(app, token)
       .post(`/v1/videos/${VIDEO_ID}/refresh`)
@@ -179,17 +191,19 @@ describe('video jobs S4', () => {
     expect(refresh.body.job.refresh_stage).toBe('notes');
     const job = await waitForJob(app, token, refresh.body.job.id as string);
     expect(job.status).toBe('succeeded');
-    expect(existsSync(join(dataDir, VIDEO_ID, 'study_pack.json'))).toBe(true);
-    expect(existsSync(join(dataDir, VIDEO_ID, 'recall.md'))).toBe(false);
-    expect(existsSync(join(dataDir, VIDEO_ID, 'study.pdf'))).toBe(false);
+    const dir = userArtifactDir(dataDir, userId, VIDEO_ID);
+    expect(existsSync(join(dir, 'study_pack.json'))).toBe(true);
+    expect(existsSync(join(dir, 'recall.md'))).toBe(false);
+    expect(existsSync(join(dir, 'study.pdf'))).toBe(false);
     await app.close();
   });
 
   it('JOB-16 keeps previous artifacts when a refresh job fails', async () => {
-    const { app, dataDir, llm, token } = await boot();
+    const { app, dataDir, llm, token, userId } = await boot();
     await ready(app, token);
-    const beforePack = readFileSync(join(dataDir, VIDEO_ID, 'study_pack.json'));
-    const beforePdf = readFileSync(join(dataDir, VIDEO_ID, 'study.pdf'));
+    const dir = userArtifactDir(dataDir, userId, VIDEO_ID);
+    const beforePack = readFileSync(join(dir, 'study_pack.json'));
+    const beforePdf = readFileSync(join(dir, 'study.pdf'));
     llm.complete = async () => {
       throw new LlmFailed('refresh exploded');
     };
@@ -198,10 +212,8 @@ describe('video jobs S4', () => {
       .send({ stage: 'notes' });
     const job = await waitForJob(app, token, refresh.body.job.id as string);
     expect(job.status).toBe('failed');
-    expect(readFileSync(join(dataDir, VIDEO_ID, 'study_pack.json'))).toEqual(
-      beforePack,
-    );
-    expect(readFileSync(join(dataDir, VIDEO_ID, 'study.pdf'))).toEqual(beforePdf);
+    expect(readFileSync(join(dir, 'study_pack.json'))).toEqual(beforePack);
+    expect(readFileSync(join(dir, 'study.pdf'))).toEqual(beforePdf);
     await app.close();
   });
 

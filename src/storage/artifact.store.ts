@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { USER_ID_PATTERN } from '../auth/ids';
 import {
   metadataDocumentSchema,
   transcriptDocumentSchema,
@@ -18,7 +19,23 @@ export class ArtifactStore {
   constructor(
     private readonly dataDir: string,
     private readonly fsOps: ArtifactStoreFs = { writeFile },
+    private readonly rootDataDir: string = dataDir,
   ) {}
+
+  forUser(userId: string): ArtifactStore {
+    if (!USER_ID_PATTERN.test(userId)) {
+      throw new Error('invalid user id');
+    }
+    return new ArtifactStore(
+      join(this.rootDataDir, 'users', userId),
+      this.fsOps,
+      this.rootDataDir,
+    );
+  }
+
+  baseDir(): string {
+    return this.dataDir;
+  }
 
   videoDir(videoId: string): string {
     return join(this.dataDir, videoId);

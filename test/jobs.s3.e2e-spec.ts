@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AppModule } from '../src/app.module';
 import { loadConfig } from '../src/config/load-config';
-import { authed, createAuthedUser } from './auth-env';
+import { authed, createAuthedUser, userArtifactDir } from './auth-env';
 import { LLM_CLIENT, type LlmClient, type LlmMessage } from '../src/llm/llm-client';
 import {
   CAPTION_CLIENT,
@@ -115,6 +115,7 @@ async function boot(delayMs = 0): Promise<{
   app: INestApplication;
   dataDir: string;
   token: string;
+  userId: string;
 }> {
   const dataDir = mkdtempSync(join(tmpdir(), 'jobs-s3-'));
   const config = loadConfig({
@@ -138,8 +139,13 @@ async function boot(delayMs = 0): Promise<{
     .compile();
   const app = moduleRef.createNestApplication();
   await app.init();
-  const { token } = await createAuthedUser(app);
-  return { app, dataDir, token };
+  const authedUser = await createAuthedUser(app);
+  return {
+    app,
+    dataDir,
+    token: authedUser.token,
+    userId: authedUser.user.id,
+  };
 }
 
 async function readyVideo(
@@ -239,10 +245,10 @@ describe('video jobs S3', () => {
   });
 
   it('JOB-33 repairs missing notes and recall Markdown from a valid pack', async () => {
-    const { app, dataDir, token } = await boot();
+    const { app, dataDir, token, userId } = await boot();
     await readyVideo(app, token);
-    unlinkSync(join(dataDir, VIDEO_ID, 'notes.md'));
-    unlinkSync(join(dataDir, VIDEO_ID, 'recall.md'));
+    unlinkSync(join(userArtifactDir(dataDir, userId, VIDEO_ID), 'notes.md'));
+    unlinkSync(join(userArtifactDir(dataDir, userId, VIDEO_ID), 'recall.md'));
     const notes = await authed(app, token).get(
       `/v1/videos/${VIDEO_ID}/notes.md`,
     );
@@ -251,22 +257,29 @@ describe('video jobs S3', () => {
     );
     expect(notes.status).toBe(200);
     expect(recall.status).toBe(200);
-    expect(existsSync(join(dataDir, VIDEO_ID, 'notes.md'))).toBe(true);
-    expect(existsSync(join(dataDir, VIDEO_ID, 'recall.md'))).toBe(true);
+    expect(
+      existsSync(join(userArtifactDir(dataDir, userId, VIDEO_ID), 'notes.md')),
+    ).toBe(true);
+    expect(
+      existsSync(join(userArtifactDir(dataDir, userId, VIDEO_ID), 'recall.md')),
+    ).toBe(true);
     expect(notes.text).toContain('# Intro to Graphs');
     await app.close();
   });
 
   it('JOB-39 returns the published PDF, 422 for an unexportable pack, and 404 when recall is missing', async () => {
-    const { app, dataDir, token } = await boot();
+    const { app, dataDir, token, userId } = await boot();
     await readyVideo(app, token);
     const ok = await authed(app, token).get(
       `/v1/videos/${VIDEO_ID}/pdf`,
     );
     expect(ok.status).toBe(200);
 
-    unlinkSync(join(dataDir, VIDEO_ID, 'study.pdf'));
-    const packPath = join(dataDir, VIDEO_ID, 'study_pack.json');
+    unlinkSync(join(userArtifactDir(dataDir, userId, VIDEO_ID), 'study.pdf'));
+    const packPath = join(
+      userArtifactDir(dataDir, userId, VIDEO_ID),
+      'study_pack.json',
+    );
     const pack = JSON.parse(readFileSync(packPath, 'utf8')) as {
       flashcards: unknown[];
       quizzes: unknown[];

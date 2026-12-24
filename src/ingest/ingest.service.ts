@@ -44,6 +44,7 @@ export class IngestService {
     url: string,
     language: string | undefined,
     refresh: boolean,
+    store: ArtifactStore = this.store,
   ): Promise<IngestResult> {
     let videoId: string;
     try {
@@ -60,9 +61,9 @@ export class IngestService {
       this.config.language,
     );
 
-    return this.store.withLock(videoId, async () => {
-      if (!refresh && this.store.directoryExists(videoId)) {
-        const cached = await this.store.readValidIngest(videoId);
+    return store.withLock(videoId, async () => {
+      if (!refresh && store.directoryExists(videoId)) {
+        const cached = await store.readValidIngest(videoId);
         if (cached === null) {
           return failure(
             `Stored files for video ${videoId} are invalid; run youtube-notes ingest ${url} --refresh`,
@@ -80,7 +81,7 @@ export class IngestService {
           }
           return {
             ok: true,
-            output_dir: this.store.videoDir(videoId),
+            output_dir: store.videoDir(videoId),
             warnings,
             error_message: null,
           };
@@ -123,7 +124,7 @@ export class IngestService {
           title,
           channel,
         };
-        const published = await this.store.publishUnlocked(
+        const published = await store.publishUnlocked(
           transcript,
           metadata,
         );

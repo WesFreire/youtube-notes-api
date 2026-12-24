@@ -40,6 +40,10 @@ export class JobsService {
     private readonly store: ArtifactStore,
   ) {}
 
+  private artifacts(userId: string): ArtifactStore {
+    return this.store.forUser(userId);
+  }
+
   submit(
     userId: string,
     input: {
@@ -139,17 +143,7 @@ export class JobsService {
       const now = new Date().toISOString();
       const jobId = createJobId();
       const refreshStage = refresh ? 'all' : null;
-      this.sqlite.db
-        .prepare(
-          `INSERT INTO videos (
-            user_id, video_id, source_url, status, updated_at
-          ) VALUES (?, ?, ?, 'processing', ?)
-          ON CONFLICT(video_id) DO UPDATE SET
-            source_url = excluded.source_url,
-            status = 'processing',
-            updated_at = excluded.updated_at`,
-        )
-        .run(userId, videoId, url, now);
+      this.upsertProcessing(userId, videoId, url, now);
       this.sqlite.db
         .prepare(
           `INSERT INTO jobs (
@@ -252,7 +246,7 @@ export class JobsService {
       });
     }
     if (stage !== 'all' && stage !== 'ingest') {
-      this.assertUpstream(input.videoId, stage);
+      this.assertUpstream(userId, input.videoId, stage);
     }
 
     this.sqlite.db.exec('BEGIN IMMEDIATE');
@@ -282,16 +276,7 @@ export class JobsService {
       const sourceUrl =
         existing?.source_url ??
         `https://www.youtube.com/watch?v=${input.videoId}`;
-      this.sqlite.db
-        .prepare(
-          `INSERT INTO videos (
-            user_id, video_id, source_url, status, updated_at
-          ) VALUES (?, ?, ?, 'processing', ?)
-          ON CONFLICT(video_id) DO UPDATE SET
-            status = 'processing',
-            updated_at = excluded.updated_at`,
-        )
-        .run(userId, input.videoId, sourceUrl, now);
+      this.upsertProcessing(userId, input.videoId, sourceUrl, now);
       this.sqlite.db
         .prepare(
           `INSERT INTO jobs (
@@ -426,7 +411,7 @@ export class JobsService {
     metadata: unknown;
   } {
     this.requireIdle(userId, videoId, 'Transcript not found');
-    const dir = this.store.videoDir(videoId);
+    const dir = this.artifacts(userId).videoDir(videoId);
     const transcriptPath = join(dir, 'transcript.json');
     const metadataPath = join(dir, 'metadata.json');
     if (!existsSync(transcriptPath) || !existsSync(metadataPath)) {
@@ -456,8 +441,8 @@ export class JobsService {
 
   getNotes(userId: string, videoId: string): { study_pack: StudyPack; markdown: string } {
     this.requireIdle(userId, videoId, 'Notes not found');
-    const pack = this.readPack(videoId, true);
-    const markdown = this.readOrRepairMarkdown(videoId, 'notes.md', () =>
+    const pack = this.readPack(userId, videoId, true);
+    const markdown = this.readOrRepairMarkdown(userId, videoId, 'notes.md', () =>
       renderMarkdown(pack),
     );
     return { study_pack: pack, markdown };
@@ -465,8 +450,8 @@ export class JobsService {
 
   getNotesMarkdown(userId: string, videoId: string): string {
     this.requireIdle(userId, videoId, 'Notes not found');
-    const pack = this.readPack(videoId, true);
-    return this.readOrRepairMarkdown(videoId, 'notes.md', () =>
+    const pack = this.readPack(userId, videoId, true);
+    return this.readOrRepairMarkdown(userId, videoId, 'notes.md', () =>
       renderMarkdown(pack),
     );
   }
@@ -478,13 +463,13 @@ export class JobsService {
     markdown: string;
   } {
     this.requireIdle(userId, videoId, 'Recall not found');
-    const pack = this.readPack(videoId, false);
+    const pack = this.readPack(userId, videoId, false);
     if (pack.flashcards.length === 0 || pack.quizzes.length === 0) {
       throw new NotFoundException({
         error: { code: 'not_found', message: 'Recall not found', details: {} },
       });
     }
-    const markdown = this.readOrRepairMarkdown(videoId, 'recall.md', () =>
+    const markdown = this.readOrRepairMarkdown(userId, videoId, 'recall.md', () =>
       renderRecall(pack),
     );
     return {
@@ -497,24 +482,27 @@ export class JobsService {
 
   getRecallMarkdown(userId: string, videoId: string): string {
     this.requireIdle(userId, videoId, 'Recall not found');
-    const pack = this.readPack(videoId, false);
+    const pack = this.readPack(userId, videoId, false);
     if (pack.flashcards.length === 0 || pack.quizzes.length === 0) {
       throw new NotFoundException({
         error: { code: 'not_found', message: 'Recall not found', details: {} },
       });
     }
-    return this.readOrRepairMarkdown(videoId, 'recall.md', () =>
+    return this.readOrRepairMarkdown(userId, videoId, 'recall.md', () =>
       renderRecall(pack),
     );
   }
 
   getPdf(userId: string, videoId: string): Buffer {
     this.requireIdle(userId, videoId, 'PDF not found');
-    const pdfPath = join(this.store.videoDir(videoId), 'study.pdf');
+    const pdfPath = join(this.artifacts(userId).videoDir(videoId), 'study.pdf');
     if (existsSync(pdfPath)) {
       return readFileSync(pdfPath);
     }
-    const packPath = join(this.store.videoDir(videoId), 'study_pack.json');
+    const packPath = join(
+      this.artifacts(userId).videoDir(videoId),
+      'study_pack.json',
+    );
     if (!existsSync(packPath)) {
       throw new NotFoundException({
         error: { code: 'not_found', message: 'PDF not found', details: {} },
@@ -550,8 +538,8 @@ export class JobsService {
     });
   }
 
-  private assertUpstream(videoId: string, stage: string): void {
-    const dir = this.store.videoDir(videoId);
+  private assertUpstream(userId: string, videoId: string, stage: string): void {
+    const dir = this.artifacts(userId).videoDir(videoId);
     if (stage === 'notes') {
       const transcriptPath = join(dir, 'transcript.json');
       const metadataPath = join(dir, 'metadata.json');
@@ -634,8 +622,15 @@ export class JobsService {
     }
   }
 
-  private readPack(videoId: string, notesOnly: boolean): StudyPack {
-    const packPath = join(this.store.videoDir(videoId), 'study_pack.json');
+  private readPack(
+    userId: string,
+    videoId: string,
+    notesOnly: boolean,
+  ): StudyPack {
+    const packPath = join(
+      this.artifacts(userId).videoDir(videoId),
+      'study_pack.json',
+    );
     if (!existsSync(packPath)) {
       throw new NotFoundException({
         error: {
@@ -661,11 +656,12 @@ export class JobsService {
   }
 
   private readOrRepairMarkdown(
+    userId: string,
     videoId: string,
     name: 'notes.md' | 'recall.md',
     render: () => string,
   ): string {
-    const path = join(this.store.videoDir(videoId), name);
+    const path = join(this.artifacts(userId).videoDir(videoId), name);
     if (existsSync(path)) {
       return readFileSync(path, 'utf8');
     }
@@ -678,15 +674,6 @@ export class JobsService {
     return this.sqlite.db
       .prepare('SELECT * FROM videos WHERE user_id = ? AND video_id = ?')
       .get(userId, videoId) as VideoRow | undefined;
-  }
-
-  private activeJobAny(videoId: string): JobRow | null {
-    const row = this.sqlite.db
-      .prepare(
-        `SELECT * FROM jobs WHERE video_id = ? AND status IN ('queued', 'running') LIMIT 1`,
-      )
-      .get(videoId) as JobRow | undefined;
-    return row ?? null;
   }
 
   private activeJob(userId: string, videoId: string): JobRow | null {
@@ -707,7 +694,7 @@ export class JobsService {
     if (row === undefined || row.status !== 'ready') {
       return null;
     }
-    const files = this.readCacheFiles(videoId);
+    const files = this.readCacheFiles(userId, videoId);
     if (files === null) {
       return null;
     }
@@ -722,12 +709,15 @@ export class JobsService {
     return toVideoView(row);
   }
 
-  private readCacheFiles(videoId: string): {
+  private readCacheFiles(
+    userId: string,
+    videoId: string,
+  ): {
     language_code: string;
     model: string | undefined;
     recall_model: string | undefined;
   } | null {
-    const dir = this.store.videoDir(videoId);
+    const dir = this.artifacts(userId).videoDir(videoId);
     try {
       const transcript = JSON.parse(
         readFileSync(join(dir, 'transcript.json'), 'utf8'),
@@ -753,26 +743,27 @@ export class JobsService {
   }
 
   reconcileAll(userId?: string): void {
-    // SPEC_DEVIATION: HTTP list/get still scans DATA_DIR/<video_id>/ leftovers
-    // and may attach NULL-owner rows to the authenticated user.
-    // Reason: S3 keeps the global path layout so JOB-08/JOB-26 still restore
-    // from disk. AUTH-39 and AUTH-42 stop this in S4.
+    if (userId === undefined) {
+      const users = this.sqlite.db
+        .prepare('SELECT id FROM users')
+        .all() as Array<{ id: string }>;
+      for (const user of users) {
+        this.reconcileAll(user.id);
+      }
+      return;
+    }
     const ids = new Set<string>();
-    if (userId !== undefined && existsSync(this.config.dataDir)) {
-      for (const name of readdirSync(this.config.dataDir)) {
+    const userDir = join(this.config.dataDir, 'users', userId);
+    if (existsSync(userDir)) {
+      for (const name of readdirSync(userDir)) {
         if (VIDEO_ID.test(name)) {
           ids.add(name);
         }
       }
     }
-    const rows =
-      userId === undefined
-        ? (this.sqlite.db
-            .prepare('SELECT video_id FROM videos')
-            .all() as Array<{ video_id: string }>)
-        : (this.sqlite.db
-            .prepare('SELECT video_id FROM videos WHERE user_id = ?')
-            .all(userId) as Array<{ video_id: string }>);
+    const rows = this.sqlite.db
+      .prepare('SELECT video_id FROM videos WHERE user_id = ?')
+      .all(userId) as Array<{ video_id: string }>;
     for (const row of rows) {
       ids.add(row.video_id);
     }
@@ -781,35 +772,23 @@ export class JobsService {
     }
   }
 
-  reconcileVideo(userId: string | undefined, videoId: string): void {
-    const dir = this.store.videoDir(videoId);
-    const active =
-      userId === undefined
-        ? this.activeJobAny(videoId)
-        : this.activeJob(userId, videoId);
+  reconcileVideo(userId: string, videoId: string): void {
+    const dir = this.artifacts(userId).videoDir(videoId);
+    const active = this.activeJob(userId, videoId);
     const hasDir = existsSync(dir);
-    const ownerId = userId ?? active?.user_id ?? null;
     if (!hasDir && active !== null) {
-      const now = new Date().toISOString();
-      this.sqlite.db
-        .prepare(
-          `INSERT INTO videos (user_id, video_id, source_url, status, updated_at)
-           VALUES (?, ?, ?, 'processing', ?)
-           ON CONFLICT(video_id) DO UPDATE SET status = 'processing', updated_at = excluded.updated_at`,
-        )
-        .run(ownerId, videoId, active.source_url, now);
+      this.upsertProcessing(
+        userId,
+        videoId,
+        active.source_url,
+        new Date().toISOString(),
+      );
       return;
     }
     if (!hasDir) {
-      if (userId === undefined) {
-        this.sqlite.db
-          .prepare('DELETE FROM videos WHERE video_id = ?')
-          .run(videoId);
-      } else {
-        this.sqlite.db
-          .prepare('DELETE FROM videos WHERE video_id = ? AND user_id = ?')
-          .run(videoId, userId);
-      }
+      this.sqlite.db
+        .prepare('DELETE FROM videos WHERE video_id = ? AND user_id = ?')
+        .run(videoId, userId);
       return;
     }
     const flags = {
@@ -818,47 +797,19 @@ export class JobsService {
       recall: existsSync(join(dir, 'recall.md')) ? 1 : 0,
       pdf: existsSync(join(dir, 'study.pdf')) ? 1 : 0,
     };
-    const meta = this.readMeta(videoId);
-    const latest =
-      userId === undefined
-        ? (this.sqlite.db
-            .prepare(
-              'SELECT * FROM jobs WHERE video_id = ? ORDER BY created_at DESC LIMIT 1',
-            )
-            .get(videoId) as JobRow | undefined)
-        : (this.sqlite.db
-            .prepare(
-              'SELECT * FROM jobs WHERE user_id = ? AND video_id = ? ORDER BY created_at DESC LIMIT 1',
-            )
-            .get(userId, videoId) as JobRow | undefined);
-    let existing =
-      userId === undefined
-        ? (this.sqlite.db
-            .prepare('SELECT * FROM videos WHERE video_id = ?')
-            .get(videoId) as VideoRow | undefined)
-        : this.ownedVideo(userId, videoId);
-    if (userId !== undefined) {
-      const anyRow = this.sqlite.db
-        .prepare('SELECT * FROM videos WHERE video_id = ?')
-        .get(videoId) as VideoRow | undefined;
-      if (anyRow !== undefined && anyRow.user_id !== null && anyRow.user_id !== userId) {
-        return;
-      }
-      if (anyRow !== undefined && anyRow.user_id === null) {
-        this.sqlite.db
-          .prepare(
-            'UPDATE videos SET user_id = ? WHERE video_id = ? AND user_id IS NULL',
-          )
-          .run(userId, videoId);
-        existing = this.ownedVideo(userId, videoId);
-      }
-    }
+    const meta = this.readMeta(userId, videoId);
+    const latest = this.sqlite.db
+      .prepare(
+        'SELECT * FROM jobs WHERE user_id = ? AND video_id = ? ORDER BY created_at DESC LIMIT 1',
+      )
+      .get(userId, videoId) as JobRow | undefined;
+    const existing = this.ownedVideo(userId, videoId);
     const ready =
       flags.transcript === 1 &&
       flags.notes === 1 &&
       flags.recall === 1 &&
       flags.pdf === 1 &&
-      this.readCacheFiles(videoId) !== null;
+      this.readCacheFiles(userId, videoId) !== null;
     const status =
       active !== null
         ? 'processing'
@@ -889,31 +840,44 @@ export class JobsService {
       return;
     }
     const now = new Date().toISOString();
+    if (existing === undefined) {
+      this.sqlite.db
+        .prepare(
+          `INSERT INTO videos (
+            user_id, video_id, source_url, title, channel, language_code, is_generated,
+            model, recall_model, status, artifact_transcript, artifact_notes,
+            artifact_recall, artifact_pdf, warnings, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          userId,
+          videoId,
+          sourceUrl,
+          meta.title,
+          meta.channel,
+          meta.language_code,
+          meta.is_generated,
+          meta.model,
+          meta.recall_model,
+          status,
+          flags.transcript,
+          flags.notes,
+          flags.recall,
+          flags.pdf,
+          '[]',
+          now,
+        );
+      return;
+    }
     this.sqlite.db
       .prepare(
-        `INSERT INTO videos (
-          user_id, video_id, source_url, title, channel, language_code, is_generated,
-          model, recall_model, status, artifact_transcript, artifact_notes,
-          artifact_recall, artifact_pdf, warnings, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(video_id) DO UPDATE SET
-          source_url = excluded.source_url,
-          title = excluded.title,
-          channel = excluded.channel,
-          language_code = excluded.language_code,
-          is_generated = excluded.is_generated,
-          model = excluded.model,
-          recall_model = excluded.recall_model,
-          status = excluded.status,
-          artifact_transcript = excluded.artifact_transcript,
-          artifact_notes = excluded.artifact_notes,
-          artifact_recall = excluded.artifact_recall,
-          artifact_pdf = excluded.artifact_pdf,
-          updated_at = excluded.updated_at`,
+        `UPDATE videos SET
+          source_url = ?, title = ?, channel = ?, language_code = ?, is_generated = ?,
+          model = ?, recall_model = ?, status = ?, artifact_transcript = ?,
+          artifact_notes = ?, artifact_recall = ?, artifact_pdf = ?, updated_at = ?
+         WHERE user_id = ? AND video_id = ?`,
       )
       .run(
-        ownerId ?? latest?.user_id ?? null,
-        videoId,
         sourceUrl,
         meta.title,
         meta.channel,
@@ -926,9 +890,34 @@ export class JobsService {
         flags.notes,
         flags.recall,
         flags.pdf,
-        existing?.warnings ?? '[]',
         now,
+        userId,
+        videoId,
       );
+  }
+
+  private upsertProcessing(
+    userId: string,
+    videoId: string,
+    sourceUrl: string,
+    now: string,
+  ): void {
+    const existing = this.ownedVideo(userId, videoId);
+    if (existing === undefined) {
+      this.sqlite.db
+        .prepare(
+          `INSERT INTO videos (user_id, video_id, source_url, status, updated_at)
+           VALUES (?, ?, ?, 'processing', ?)`,
+        )
+        .run(userId, videoId, sourceUrl, now);
+      return;
+    }
+    this.sqlite.db
+      .prepare(
+        `UPDATE videos SET source_url = ?, status = 'processing', updated_at = ?
+         WHERE user_id = ? AND video_id = ?`,
+      )
+      .run(sourceUrl, now, userId, videoId);
   }
 
   private requireReady(): void {
@@ -943,7 +932,10 @@ export class JobsService {
     }
   }
 
-  private readMeta(videoId: string): {
+  private readMeta(
+    userId: string,
+    videoId: string,
+  ): {
     source_url: string | null;
     title: string | null;
     channel: string | null;
@@ -952,7 +944,7 @@ export class JobsService {
     model: string | null;
     recall_model: string | null;
   } {
-    const dir = this.store.videoDir(videoId);
+    const dir = this.artifacts(userId).videoDir(videoId);
     let source_url: string | null = null;
     let title: string | null = null;
     let channel: string | null = null;
