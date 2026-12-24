@@ -2,7 +2,7 @@
 
 ## Current phase
 
-Execute S4 complete. Next: S5 rate limits, log redaction, Swagger auth docs, malformed JSON.
+Execute complete through S5. Next: B5 acceptance gate, security review, implementation report. Then stop for frontend approval.
 
 ## Inspection (2026-12-24)
 
@@ -45,6 +45,14 @@ Execute S4 complete. Next: S5 rate limits, log redaction, Swagger auth docs, mal
 - Reconcile scans only `users/<user_id>/`. Leftover `DATA_DIR/<video_id>/` is not attached. NULL legacy rows stay hidden and are not assigned on register.
 - Two users may process the same YouTube id; cache hits are per owner.
 
+## S5 (2026-12-24)
+
+- In-memory `@nestjs/throttler` on register (5), login (10), and refresh (30) per IP per 15 minutes. No Redis.
+- OriginGuard runs before throttle so a missing Origin is 403, not 429.
+- Pino redacts Authorization, Cookie, password, and Set-Cookie.
+- Malformed JSON returns a fixed 400 `validation_error` envelope with no parser text.
+- Swagger documents `/v1/auth/*`, bearer on video/job routes, and the `ytn_refresh` cookie.
+
 ## Exact next phase
 
-S5: Rate limits, log redaction, Swagger auth docs, malformed JSON body.
+B5: full Jest, tsc, lint, build, security review, `implementation-report.md`. Stop for Stage 2 approval.

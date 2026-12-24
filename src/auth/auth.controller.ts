@@ -9,6 +9,8 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { ACCESS_TTL_SEC, APP_CONFIG, type AppConfig } from '../config/app-config';
 import { AuthService } from './auth.service';
@@ -29,6 +31,7 @@ type TokenBody = {
   expires_in: number;
 };
 
+@ApiTags('auth')
 @Controller('v1/auth')
 export class AuthController {
   constructor(
@@ -37,7 +40,8 @@ export class AuthController {
   ) {}
 
   @Post('register')
-  @UseGuards(OriginGuard)
+  @ApiOperation({ summary: 'Register with email and password' })
+  @UseGuards(OriginGuard, ThrottlerGuard)
   async register(
     @Body() body: { email?: unknown; password?: unknown },
   ): Promise<{ user: PublicUser }> {
@@ -50,7 +54,8 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(200)
-  @UseGuards(OriginGuard)
+  @ApiOperation({ summary: 'Log in and set the HttpOnly ytn_refresh cookie' })
+  @UseGuards(OriginGuard, ThrottlerGuard)
   async login(
     @Body() body: { email?: unknown; password?: unknown },
     @Res({ passthrough: true }) response: Response,
@@ -65,7 +70,13 @@ export class AuthController {
 
   @Post('refresh')
   @HttpCode(200)
-  @UseGuards(OriginGuard)
+  @ApiCookieAuth('ytn_refresh')
+  @ApiOperation({
+    summary: 'Rotate the refresh session',
+    description:
+      'Reads the HttpOnly ytn_refresh cookie and, on success, sets Set-Cookie ytn_refresh with Path=/backend; HttpOnly; SameSite=Lax (Secure in production).',
+  })
+  @UseGuards(OriginGuard, ThrottlerGuard)
   refresh(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -79,6 +90,7 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(204)
+  @ApiOperation({ summary: 'Revoke the current refresh session' })
   @UseGuards(OriginGuard)
   logout(
     @Req() request: Request,
@@ -90,6 +102,8 @@ export class AuthController {
 
   @Post('logout-all')
   @HttpCode(204)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Revoke every session for the authenticated user' })
   @UseGuards(OriginGuard, JwtAuthGuard)
   logoutAll(
     @CurrentUser() user: PublicUser,
@@ -100,6 +114,8 @@ export class AuthController {
   }
 
   @Get('me')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Return the authenticated user' })
   @UseGuards(JwtAuthGuard)
   me(@CurrentUser() user: PublicUser): { user: PublicUser } {
     return { user: this.auth.me(user.id) };

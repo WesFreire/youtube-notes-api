@@ -15,7 +15,7 @@
   Where: `src/videos/videos.controller.ts`, `src/jobs/jobs.service.ts`, `test/auth.ownership.e2e-spec.ts`
 - [x] **S4** Per-user artifact paths, job runner ownership, same-user cache, legacy hide, reconcile, pipeline regression - AUTH-33, AUTH-34, AUTH-35, AUTH-36, AUTH-37, AUTH-39, AUTH-42, AUTH-43, AUTH-57
   Where: `src/jobs/job.runner.ts`, `src/storage/artifact.store.ts`, `src/ingest/ingest.service.ts`, `src/notes/notes.service.ts`, `src/recall/recall.service.ts`, `src/export/export.service.ts`, `test/jobs*.e2e-spec.ts`
-- [ ] **S5** Rate limits, log redaction, Swagger auth docs, malformed JSON body - AUTH-49, AUTH-50, AUTH-51, AUTH-52, AUTH-55, AUTH-56, AUTH-58
+- [x] **S5** Rate limits, log redaction, Swagger auth docs, malformed JSON body - AUTH-49, AUTH-50, AUTH-51, AUTH-52, AUTH-55, AUTH-56, AUTH-58
   Where: `src/auth/auth.controller.ts`, `src/common/errors/api-exception.filter.ts`, `src/swagger.ts`, `src/app.module.ts`
 
 ## Handoff

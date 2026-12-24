@@ -7,7 +7,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { loadConfig } from '../src/config/load-config';
 import { SqliteIndex } from '../src/storage/sqlite';
-import { TEST_JWT_SECRET, TEST_ORIGIN } from './auth-env';
+import { TEST_JWT_SECRET, TEST_ORIGIN, skipAuthThrottle } from './auth-env';
 
 describe('auth register', () => {
   let app: INestApplication;
@@ -20,9 +20,11 @@ describe('auth register', () => {
       DATA_DIR: dataDir,
       AUTH_JWT_SECRET: TEST_JWT_SECRET,
     });
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule.forRoot(config)],
-    }).compile();
+    const moduleRef = await skipAuthThrottle(
+      Test.createTestingModule({
+        imports: [AppModule.forRoot(config)],
+      }),
+    ).compile();
     app = moduleRef.createNestApplication();
     await app.init();
   });

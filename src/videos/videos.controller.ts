@@ -11,6 +11,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { CurrentUser } from '../auth/current-user';
 import { JwtAuthGuard } from '../auth/jwt.auth.guard';
@@ -18,6 +19,7 @@ import type { PublicUser } from '../auth/auth.types';
 import { JobsService } from '../jobs/jobs.service';
 
 @Controller('v1')
+@ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 export class VideosController {
   constructor(private readonly jobs: JobsService) {}

@@ -1,4 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
+import type { TestingModuleBuilder } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { join } from 'node:path';
 import request from 'supertest';
 import { parseCookieHeader, REFRESH_COOKIE } from '../src/auth/cookies';
@@ -14,6 +16,10 @@ export function userArtifactDir(
 }
 export const TEST_ORIGIN = 'http://127.0.0.1:3001';
 export const TEST_PASSWORD = 'twelve chars';
+
+export function skipAuthThrottle(builder: TestingModuleBuilder): TestingModuleBuilder {
+  return builder.overrideGuard(ThrottlerGuard).useValue({ canActivate: () => true });
+}
 
 export function registerRequest(
   app: INestApplication,

@@ -18,6 +18,7 @@ import {
   refreshCookieValue,
   registerRequest,
   setCookieLines,
+  skipAuthThrottle,
 } from './auth-env';
 
 const CREDENTIALS_BODY = {
@@ -47,9 +48,11 @@ describe('auth sessions', () => {
       DATA_DIR: dataDir,
       AUTH_JWT_SECRET: TEST_JWT_SECRET,
     });
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule.forRoot(config)],
-    }).compile();
+    const moduleRef = await skipAuthThrottle(
+      Test.createTestingModule({
+        imports: [AppModule.forRoot(config)],
+      }),
+    ).compile();
     app = moduleRef.createNestApplication();
     await app.init();
   });
@@ -424,9 +427,11 @@ describe('auth cookie Secure flag', () => {
       AUTH_JWT_SECRET: TEST_JWT_SECRET,
       AUTH_COOKIE_SECURE: 'true',
     });
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule.forRoot(config)],
-    }).compile();
+    const moduleRef = await skipAuthThrottle(
+      Test.createTestingModule({
+        imports: [AppModule.forRoot(config)],
+      }),
+    ).compile();
     app = moduleRef.createNestApplication();
     await app.init();
   });

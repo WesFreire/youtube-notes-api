@@ -7,6 +7,8 @@ export function setupSwagger(app: INestApplication): void {
     new DocumentBuilder()
       .setTitle('YouTube Notes API')
       .setVersion('1.0')
+      .addBearerAuth()
+      .addCookieAuth('ytn_refresh')
       .build(),
   );
   SwaggerModule.setup('docs', app, document);
