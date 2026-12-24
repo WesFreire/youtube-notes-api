@@ -152,4 +152,12 @@ describe('config', () => {
       'http://localhost:3001',
     ]);
   });
+
+  it('AUTH-48 sets cookieSecure when NODE_ENV is production', () => {
+    const config = loadConfig({
+      AUTH_JWT_SECRET: SECRET,
+      NODE_ENV: 'production',
+    });
+    expect(config.cookieSecure).toBe(true);
+  });
 });

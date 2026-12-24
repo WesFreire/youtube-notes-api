@@ -30,6 +30,9 @@ OPENAI_API_KEY=your-api-key
 | Variable | Required | Default | Meaning |
 | --- | --- | --- | --- |
 | `AUTH_JWT_SECRET` | yes to listen | none | HS256 secret, at least 32 characters |
+| `AUTH_COOKIE_PATH` | no | `/backend` | Refresh cookie Path. Keep `/backend` when the Next.js proxy is the browser origin |
+| `AUTH_COOKIE_SECURE` | no | false unless `NODE_ENV=production` | Set `true` to force the `Secure` flag. The Docker image sets `NODE_ENV=production` |
+| `AUTH_ALLOWED_ORIGINS` | no | `http://127.0.0.1:3001,http://localhost:3001` | Comma-separated origins allowed on auth POSTs |
 | `YOUTUBE_NOTES_MODEL` | yes for generation | none | Chat model name |
 | `OPENAI_API_KEY` | yes for a generation cache miss | none | Provider key. Local servers such as Ollama accept any non-empty value |
 | `OPENAI_BASE_URL` | no | OpenAI default | OpenAI-compatible endpoint |
@@ -73,7 +76,7 @@ docker run --rm -p 3000:3000 -v youtube-notes-data:/data \
   youtube-notes-api
 ```
 
-The container stores artifacts in `/data`.
+The container stores artifacts in `/data`. The image sets `NODE_ENV=production`, so login and refresh set the `Secure` cookie flag. Local `npm run start` and `npm run start:prod` do not.
 
 ## Checks
 

@@ -21,5 +21,5 @@
 ## Handoff
 
 **Settled mid-build:** none
-**Dispatched:** plan reviewer returned; 8 Blockers and 9 Majors fixed in spec.md and design.md
+**Dispatched:** plan reviewer returned; 8 Blockers and 9 Majors fixed in spec.md and design.md; Verifier at HEAD 55d99cb returned PASS; security review Medium: Docker NODE_ENV (fix pass)
 **Walked:** none
