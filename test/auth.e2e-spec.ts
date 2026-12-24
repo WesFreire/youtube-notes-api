@@ -69,7 +69,7 @@ describe('auth sessions', () => {
     return logged;
   }
 
-  it('AUTH-06 logs in and omits the refresh token from JSON', async () => {
+  it('AUTH-06 AUTH-16 logs in and omits the refresh token from JSON', async () => {
     const response = await registerAndLogin('login@example.com');
     expect(response.body.user.email).toBe('login@example.com');
     expect(response.body.user.id).toMatch(/^usr_/);
